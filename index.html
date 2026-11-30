@@ -1,0 +1,1259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MediX 医疗助手 · 多智能体健康咨询（可运行版）</title>
+<!--
+  ══════════════════════════════════════════════════════════════════
+  MediX 多智能体医疗助手 —— 可运行 Web 应用 V1.0
+  与《原型画布》页面一一对应：P1 首页 / P2 咨询对话 / P3 症状自查
+                            P4 健康档案 / P5 历史与报告 / P6 运营看板
+  ──────────────────────────────────────────────────────────────────
+  · 双击本文件即可运行，全部数据保存在浏览器本地（localStorage）
+  · 不配置大模型时使用内置"本地演示引擎"（规则+知识库，真实可跑）
+  · 配置大模型后（右上角 ⚙ 设置），Worker 的回答由大模型生成（RAG 注入）
+  · JS 代码分区（Ctrl+F 搜索）：
+      [S1] 工具函数  [S2] 医学知识库  [S3] 混合检索(RRF)  [S4] 7个Skills
+      [S5] 用户画像  [S6] 短期记忆+熵管理  [S7] 长期记忆(Mem0式)
+      [S8] Harness约束系统  [S9] 意图识别与智能路由  [S10] Agent执行
+      [S11] 大模型客户端  [S12] 页面渲染  [S13] 事件绑定与初始化
+  ══════════════════════════════════════════════════════════════════
+-->
+<style>
+:root{
+  --brand:#0E7490; --brand-deep:#155E75; --blue:#2563EB;
+  --ink:#1F2933; --sub:#68758A; --line:#E3E8EF; --bg:#EDF1F6; --card:#fff;
+  --low:#2F9E44; --mid:#F59F00; --high:#E8590C; --urgent:#E03131;
+  --ag-consult:#1971C2; --ag-diag:#E8590C; --ag-research:#7048E8; --ag-lead:#0B7285;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;}
+body{font-family:-apple-system,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;color:var(--ink);background:var(--bg);}
+button{font-family:inherit;cursor:pointer;border:none;background:none;}
+input,select,textarea{font-family:inherit;}
+::-webkit-scrollbar{width:8px;height:8px;}
+::-webkit-scrollbar-thumb{background:#C7CFDA;border-radius:4px;}
+
+/* ── 顶栏 ── */
+#topbar{height:50px;background:#10243A;color:#EAF2F8;display:flex;align-items:center;gap:10px;padding:0 14px;}
+#topbar .logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#15AABF,#2563EB);display:flex;align-items:center;justify-content:center;font-size:15px;}
+#topbar .brand{font-weight:700;font-size:14px;}
+#topbar .brand small{display:block;font-weight:400;font-size:10px;color:#8FB2CB;}
+#topbar .right{margin-left:auto;display:flex;gap:8px;align-items:center;}
+.tb-btn{color:#D7E8F4;font-size:12px;padding:5px 11px;border-radius:8px;background:#1B3A57;}
+.tb-btn:hover{background:#25507A;}
+.tb-btn.on{background:var(--brand);font-weight:600;}
+#llmChip{font-size:10px;border-radius:99px;padding:3px 9px;background:#123A5C;color:#7FD8C4;border:1px solid #1F6E5C;}
+
+/* ── 布局：手机壳 + 宽屏看板 ── */
+#phone{width:432px;margin:0 auto;min-height:calc(100% - 50px);display:flex;flex-direction:column;background:#fff;box-shadow:0 0 30px rgba(20,40,70,.08);}
+body[data-view="board"] #phone{display:none;}
+#view-board{display:none;width:min(1180px,100%);margin:0 auto;padding:18px;}
+body[data-view="board"] #view-board{display:block;}
+.view{display:none;flex:1;min-height:0;flex-direction:column;}
+.view.active{display:flex;}
+.screen{flex:1;overflow-y:auto;background:#F6F8FB;}
+
+/* App 页头 */
+.app-hd{background:linear-gradient(135deg,var(--brand-deep),var(--brand));color:#fff;padding:13px 16px;flex:none;}
+.app-hd .ah-row{display:flex;align-items:center;gap:10px;}
+.app-hd h2{font-size:17px;}
+.app-hd .ah-sub{font-size:11px;opacity:.85;margin-top:2px;}
+.ah-ico{margin-left:auto;font-size:15px;background:rgba(255,255,255,.18);min-width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 8px;color:#fff;}
+.ah-ico.ml0{margin-left:0;}
+.app-bd{padding:14px 14px 20px;}
+
+/* 卡片与元素（沿用原型设计语言） */
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
+.card h4{font-size:13px;margin-bottom:6px;}
+.card p{font-size:12px;color:#4A5A70;line-height:1.75;}
+.chiprow{display:flex;flex-wrap:wrap;gap:8px;}
+.chip{background:#fff;border:1px solid var(--line);color:#33445C;font-size:12px;padding:7px 12px;border-radius:99px;transition:.15s;}
+.chip:hover{border-color:var(--blue);color:var(--blue);}
+.chip.sel{background:#E7F0FF;border-color:var(--blue);color:var(--blue);font-weight:600;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:3px;font-size:12px;color:#33445C;cursor:pointer;}
+.tile:hover{border-color:var(--brand);}
+.tile .t-ico{font-size:20px;}
+.tile b{font-size:13px;}
+.tile small{color:var(--sub);}
+.mini-btn{font-size:11px;background:#E7F0FF;color:var(--blue);border-radius:8px;padding:6px 10px;font-weight:600;display:inline-block;margin-top:8px;}
+.mini-btn.brand{background:#E6F4F7;color:var(--brand-deep);}
+.mini-btn.warn{background:#FDECEC;color:#C92A2A;}
+
+/* 底部导航 */
+.bottomnav{flex:none;height:60px;background:#fff;border-top:1px solid var(--line);display:flex;}
+.nav-item{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;color:#8B99AD;}
+.nav-item .n-ico{font-size:18px;}
+.nav-item.active{color:var(--brand);font-weight:600;}
+
+/* ── 对话页 ── */
+.scn-hint{padding:6px 12px;background:#FBFDFE;border-bottom:1px solid var(--line);font-size:10.5px;color:#68758A;flex:none;}
+#msgs{flex:1;overflow-y:auto;padding:12px 12px 8px;display:flex;flex-direction:column;gap:10px;background:#F6F8FB;}
+.m-user{align-self:flex-end;max-width:80%;background:var(--blue);color:#fff;padding:9px 13px;border-radius:14px 14px 4px 14px;font-size:13px;line-height:1.6;white-space:pre-wrap;}
+.m-sys{align-self:center;max-width:94%;font-size:10.5px;color:#64748B;background:#EDF1F6;border-radius:99px;padding:4px 12px;text-align:center;line-height:1.6;}
+.m-sys.red{background:#FDECEC;color:#C92A2A;}
+.m-sys.trace{background:#EAF7F1;color:#0B7285;}
+.m-bot{align-self:flex-start;max-width:92%;background:#fff;border:1px solid var(--line);border-radius:14px 14px 14px 4px;padding:11px 13px;font-size:12.5px;line-height:1.8;color:#2B3A52;}
+.ans-sec{margin-bottom:8px;}
+.ans-sec b{color:var(--brand-deep);}
+.src-row{font-size:10.5px;color:#7C8BA1;background:#F4F7FA;border-radius:8px;padding:6px 9px;margin:8px 0;}
+.disc{font-size:10.5px;color:#B45309;background:#FFF7E6;border-radius:8px;padding:6px 9px;}
+.card-in-chat{align-self:flex-start;width:94%;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:12px;box-shadow:0 2px 6px rgba(20,40,70,.05);}
+.ci-hd{font-weight:700;font-size:12px;margin-bottom:6px;color:#243B53;}
+.ci-bd{color:#42526A;line-height:1.8;}
+.card-in-chat.lead{border-left:3px solid var(--ag-lead);}
+.card-in-chat.urgent{border-left:3px solid var(--urgent);background:#FFF5F5;}
+.card-in-chat.clarify{border-left:3px solid var(--mid);}
+.wk-hd{display:flex;align-items:center;gap:7px;font-weight:600;font-size:12px;}
+.wk-hd .dot{width:8px;height:8px;border-radius:50%;background:var(--c,#888);flex:none;}
+.wk-st{margin-left:auto;font-size:10px;color:#8A98AC;font-weight:400;}
+.wk-desc{font-size:11px;color:#68788F;margin:4px 0 6px;}
+.wk-steps{font-size:10.5px;color:#8A98AC;margin-top:6px;line-height:1.7;display:none;}
+.sk{display:inline-block;font-size:10px;background:#F0F4F8;border:1px solid var(--line);border-radius:5px;padding:1px 7px;margin:2px 4px 0 0;color:#4A5F7D;}
+.typing{align-self:flex-start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:flex;gap:4px;}
+.typing span{width:6px;height:6px;border-radius:50%;background:#9DB2CB;animation:tk 1s infinite;}
+.typing span:nth-child(2){animation-delay:.15s;}
+.typing span:nth-child(3){animation-delay:.3s;}
+@keyframes tk{0%,100%{opacity:.25;}50%{opacity:1;transform:translateY(-3px);}}
+.chat-empty{margin:auto;text-align:center;color:#7C8BA1;padding:30px 20px;}
+.ce-ico{font-size:42px;margin-bottom:10px;}
+.ce-t1{font-size:15px;font-weight:700;color:#33445C;}
+.ce-t2{font-size:11px;margin:6px 0 16px;}
+.ce-chips{display:flex;flex-direction:column;gap:8px;align-items:center;}
+.composer{flex:none;display:flex;gap:8px;padding:10px 12px;background:#fff;border-top:1px solid var(--line);}
+.composer input{flex:1;border:1px solid var(--line);border-radius:99px;padding:9px 14px;font-size:13px;outline:none;}
+.composer input:focus{border-color:var(--blue);}
+.send-btn{background:var(--blue);color:#fff;border-radius:99px;padding:0 18px;font-size:13px;font-weight:600;}
+
+/* ── 风险自查 ── */
+.risk-hero{border-radius:14px;padding:16px;color:#fff;margin-bottom:12px;}
+.risk-hero .rh-lv{font-size:22px;font-weight:800;}
+.risk-hero .rh-advice{font-size:12.5px;line-height:1.8;margin-top:6px;opacity:.95;}
+.risk-low{background:linear-gradient(135deg,#2F9E44,#69DB7C);}
+.risk-mid{background:linear-gradient(135deg,#E8590C,#FFA94D);}
+.risk-high{background:linear-gradient(135deg,#C92A2A,#FF6B6B);}
+.risk-urgent{background:linear-gradient(135deg,#862E2E,#E03131);}
+.sys-tag{display:inline-block;font-size:10.5px;background:#F0F4F8;border:1px solid var(--line);color:#4A5F7D;border-radius:6px;padding:2px 8px;margin:2px 4px 2px 0;}
+
+/* ── 档案 ── */
+.privacy-band{background:#EAF7F1;border:1px solid #B8E6CB;color:#0B7285;font-size:11.5px;border-radius:10px;padding:9px 12px;line-height:1.7;margin-bottom:12px;}
+.pf-row{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px dashed var(--line);}
+.pf-row:last-child{border-bottom:none;}
+.pf-name{width:76px;flex:none;font-size:12px;color:var(--sub);padding-top:2px;}
+.pf-main{flex:1;}
+.pf-val{font-size:13px;color:#22334A;font-weight:600;line-height:1.7;}
+.src-tag{display:inline-block;font-size:9.5px;border-radius:4px;padding:1px 6px;margin-top:3px;}
+.src-tag.user{background:#E7F0FF;color:var(--blue);}
+.src-tag.ai{background:#F3EEFB;color:#7048E8;}
+
+/* ── 看板（宽屏） ── */
+.dsk-hd{display:flex;align-items:center;gap:12px;margin-bottom:14px;}
+.dsk-hd h2{font-size:18px;}
+.dsk-hd .dt-chip{font-size:10px;background:#fff;border:1px solid var(--line);border-radius:99px;padding:3px 10px;color:var(--sub);}
+.dsk-hd .right{margin-left:auto;display:flex;gap:8px;}
+.kpi-row{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px;}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;}
+.kpi .k-name{font-size:12px;color:var(--sub);}
+.kpi .k-val{font-size:24px;font-weight:800;color:var(--brand-deep);margin:4px 0 2px;}
+.kpi .k-note{font-size:10.5px;color:#8593A8;}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px;}
+.panel h3{font-size:13px;margin-bottom:10px;color:#243B53;}
+.panel h3 small{font-weight:400;color:#8593A8;margin-left:8px;}
+.panel-2col{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.hbar{display:flex;align-items:center;gap:10px;margin:6px 0;}
+.hbar .hb-name{width:150px;font-size:11.5px;color:#42526A;text-align:right;flex:none;}
+.hbar .hb-track{flex:1;height:14px;background:#EDF1F6;border-radius:99px;overflow:hidden;}
+.hbar .hb-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#15AABF,#2563EB);min-width:2px;}
+.hbar .hb-val{width:44px;font-size:11px;font-weight:700;color:#33445C;flex:none;}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;border-radius:99px;padding:5px 12px;margin:3px 6px 3px 0;font-weight:600;background:#E6F4F7;color:var(--brand-deep);}
+.progress{height:14px;background:#EDF1F6;border-radius:99px;overflow:hidden;margin:6px 0;}
+.progress .pg{height:100%;background:linear-gradient(90deg,#2F9E44,#94D82D);border-radius:99px;}
+.flowchips{display:flex;align-items:center;flex-wrap:wrap;gap:4px;}
+.fchip{font-size:11.5px;background:#F0F4F8;border:1px solid var(--line);border-radius:8px;padding:6px 12px;color:#33445C;}
+.farrow{color:#98A6B8;}
+table.ev{width:100%;border-collapse:collapse;font-size:11.5px;}
+table.ev th,table.ev td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;}
+table.ev th{color:var(--sub);font-weight:600;}
+
+/* ── 模态 ── */
+.modal-mask{display:none;position:fixed;inset:0;background:rgba(10,20,35,.45);z-index:80;align-items:center;justify-content:center;}
+.modal-mask.show{display:flex;}
+.modal{background:#fff;border-radius:14px;width:min(430px,92vw);max-height:84vh;overflow-y:auto;padding:16px 18px;}
+.modal h3{font-size:15px;margin-bottom:12px;}
+.modal label{display:block;font-size:12px;color:var(--sub);margin:10px 0 4px;}
+.modal input,.modal select,.modal textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;outline:none;}
+.modal input:focus,.modal select:focus{border-color:var(--blue);}
+.modal .mrow{display:flex;gap:8px;margin-top:14px;}
+.modal .mbtn{flex:1;padding:9px;border-radius:9px;font-size:13px;font-weight:600;background:#E7F0FF;color:var(--blue);}
+.modal .mbtn.primary{background:var(--blue);color:#fff;}
+.modal .mbtn.gray{background:#F0F4F8;color:#42526A;}
+.hint{font-size:10.5px;color:#8593A8;line-height:1.7;margin-top:6px;}
+pre.yaml{background:#0F2233;color:#CFE8F5;font-size:11px;line-height:1.7;border-radius:10px;padding:12px;overflow-x:auto;white-space:pre-wrap;}
+
+/* toast */
+#toast{position:fixed;left:50%;bottom:36px;transform:translateX(-50%) translateY(20px);background:#10243A;color:#fff;font-size:13px;padding:9px 18px;border-radius:99px;opacity:0;transition:.25s;z-index:90;pointer-events:none;max-width:86vw;}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body data-view="home">
+
+<header id="topbar">
+  <div class="logo">🩺</div>
+  <div class="brand">MediX 医疗助手<small>多智能体健康咨询 · 可运行版 V1.0</small></div>
+  <div class="right">
+    <span id="llmChip">本地演示引擎</span>
+    <button class="tb-btn" id="btnYaml" title="查看 Harness 约束配置（YAML）与运行时违规日志">约束</button>
+    <button class="tb-btn" id="btnSettings">⚙ 设置</button>
+    <button class="tb-btn" id="btnBoard">▦ 看板</button>
+  </div>
+</header>
+
+<!-- ═══════════ 手机壳内的 5 个页面 ═══════════ -->
+<div id="phone">
+
+  <!-- P1 首页 -->
+  <section class="view active" id="view-home">
+    <div class="app-hd">
+      <div class="ah-row">
+        <div><h2>MediX 医疗助手</h2><div class="ah-sub">全科健康咨询 · 不替代医生诊断 · 数据仅存本机</div></div>
+        <button class="ah-ico" data-nav="profile">👤</button>
+      </div>
+    </div>
+    <div class="screen"><div class="app-bd">
+      <div class="card" id="askCard">
+        <input id="homeAsk" placeholder="描述你的健康问题，如：最近头晕是怎么回事…" style="width:100%;border:none;outline:none;font-size:13px;background:transparent;">
+        <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+          <button class="mini-btn" id="homeAskGo">提问 →</button>
+        </div>
+      </div>
+      <div class="chiprow" style="margin-bottom:12px;">
+        <span class="chip qk" data-q="高血压饮食注意什么">高血压饮食</span>
+        <span class="chip qk" data-q="2型糖尿病的并发症有哪些">糖尿病并发症</span>
+        <span class="chip qk" data-q="高血压的ICD-10编码是什么">ICD-10 编码</span>
+        <span class="chip qk" data-q="冠心病的最新诊疗指南要点">冠心病指南</span>
+        <span class="chip qk" data-q="我头疼">试试追问机制</span>
+      </div>
+      <div class="card" id="profileNudge" style="border-left:3px solid var(--blue);display:none;">
+        <h4>完善健康档案，回答更精准</h4>
+        <p>年龄 / 病史 / 用药 / 过敏，约 1 分钟。<br>暂不填写也可以直接咨询。</p>
+        <button class="mini-btn" data-nav="profile">去完善 →</button>
+      </div>
+      <div class="grid2">
+        <div class="tile" data-nav="chat"><span class="t-ico">💬</span><b>开始健康咨询</b><small>多 Agent 协作问答</small></div>
+        <div class="tile" data-nav="risk"><span class="t-ico">🩺</span><b>症状风险自查</b><small>四级风险 · 就医建议</small></div>
+        <div class="tile" data-nav="history"><span class="t-ico">🗂</span><b>历史咨询</b><small>跨会话记忆检索</small></div>
+        <div class="tile" data-nav="board"><span class="t-ico">📈</span><b>运营看板</b><small>真实使用数据</small></div>
+      </div>
+      <p style="font-size:10px;color:#9AA9BC;text-align:center;margin-top:14px;line-height:1.7;">
+        本产品提供健康信息参考，不构成诊疗意见<br>紧急情况请拨打 120</p>
+    </div></div>
+  </section>
+
+  <!-- P2 咨询对话 -->
+  <section class="view" id="view-chat">
+    <div class="app-hd" style="padding:10px 14px;">
+      <div class="ah-row">
+        <button class="ah-ico ml0" data-nav="home">‹</button>
+        <div><h2 style="font-size:15px;">健康咨询</h2><div class="ah-sub">多 Agent 协作 · 画像与记忆已注入</div></div>
+        <button class="ah-ico" data-nav="history">🕘</button>
+      </div>
+    </div>
+    <div class="scn-hint">真实引擎：红旗症状 → 跳过追问直接警示；信息不足 → 主动追问（每会话 1 次）；复杂问题 → Swarm 并行。试输入：「我头疼」「突然胸痛出冷汗」「高血压饮食注意什么」</div>
+    <div id="msgs"></div>
+    <div class="composer">
+      <input id="chatInput" placeholder="描述症状或健康问题…">
+      <button class="send-btn" id="chatSend">发送</button>
+    </div>
+  </section>
+
+  <!-- P3 症状风险自查 -->
+  <section class="view" id="view-risk">
+    <div class="app-hd">
+      <div class="ah-row">
+        <button class="ah-ico ml0" data-nav="home">‹</button>
+        <div><h2>症状风险自查</h2><div class="ah-sub">assess_risk · 红旗规则 + 知识库依据</div></div>
+      </div>
+    </div>
+    <div class="screen"><div class="app-bd">
+      <div class="card">
+        <h4>选择你目前的症状（可多选）</h4>
+        <div class="chiprow" id="symGrid" style="margin-top:8px;"></div>
+        <label style="display:block;font-size:12px;color:var(--sub);margin:10px 0 4px;">症状持续时间</label>
+        <select id="durSel" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:13px;">
+          <option>今天刚出现</option><option>一周以内</option><option>持续反复超过一个月</option>
+        </select>
+      </div>
+      <button class="send-btn" id="riskGo" style="width:100%;padding:12px;border-radius:12px;background:var(--brand);font-size:14px;">开始风险评估</button>
+      <div id="riskResult" style="margin-top:14px;"></div>
+    </div></div>
+  </section>
+
+  <!-- P4 健康档案 -->
+  <section class="view" id="view-profile">
+    <div class="app-hd">
+      <div class="ah-row">
+        <button class="ah-ico ml0" data-nav="home">‹</button>
+        <div><h2>健康档案（用户画像）</h2><div class="ah-sub">本地 JSON 持久化 · 字段级来源追踪</div></div>
+        <button class="ah-ico" id="pfEditBtn">✏️</button>
+      </div>
+    </div>
+    <div class="screen"><div class="app-bd">
+      <div class="privacy-band">🔒 画像仅保存在本机浏览器（localStorage），不上传任何服务器；注入对话时仅作背景参考，不作为诊断依据。</div>
+      <div class="card" id="pfCard"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="mini-btn brand" id="pfSeed">载入示例档案</button>
+        <button class="mini-btn warn" id="pfClear">清空档案</button>
+      </div>
+      <div class="card" style="margin-top:12px;"><h4>画像如何被使用？</h4>
+        <p>每次咨询自动注入上下文：画像已有的信息视为"已知"，追问机制只补"动态症状信息"，避免反复询问。对话中检测到病史/用药/过敏信息会自动提取入档（标记为"对话提取"）。</p></div>
+    </div></div>
+  </section>
+
+  <!-- P5 历史会话与健康报告 -->
+  <section class="view" id="view-history">
+    <div class="app-hd">
+      <div class="ah-row">
+        <button class="ah-ico ml0" data-nav="home">‹</button>
+        <div><h2>历史会话与健康报告</h2><div class="ah-sub">短期记忆（会话内）+ 长期记忆（本机持久化）</div></div>
+      </div>
+    </div>
+    <div class="screen"><div class="app-bd">
+      <div class="card"><h4>短期记忆状态（当前会话）</h4><div id="stmStats"></div></div>
+      <h4 style="font-size:13px;margin:2px 0 8px;">相似历史会话检索（长期记忆 top3）</h4>
+      <div class="card" style="display:flex;gap:8px;">
+        <input id="simSearch" placeholder="输入问题检索相似历史会话…" style="flex:1;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;">
+        <button class="mini-btn" id="simGo" style="margin-top:0;">检索</button>
+      </div>
+      <div id="simResult"></div>
+      <h4 style="font-size:13px;margin:12px 0 8px;">历史会话（自动总结入长期记忆）</h4>
+      <div id="sessionList"></div>
+      <h4 style="font-size:13px;margin:12px 0 8px;">健康周报（近 7 天 · 自动生成）</h4>
+      <div class="card" id="weekReport" style="border-left:3px solid var(--low);"></div>
+    </div></div>
+  </section>
+
+  <nav class="bottomnav">
+    <div class="nav-item" data-nav="home"><span class="n-ico">🏠</span>首页</div>
+    <div class="nav-item" data-nav="chat"><span class="n-ico">💬</span>咨询</div>
+    <div class="nav-item" data-nav="risk"><span class="n-ico">🩺</span>自查</div>
+    <div class="nav-item" data-nav="profile"><span class="n-ico">📋</span>档案</div>
+  </nav>
+</div>
+
+<!-- ═══════════ P6 运营看板（宽屏） ═══════════ -->
+<section id="view-board">
+  <div class="dsk-hd">
+    <h2>MediX 运营与效果看板</h2>
+    <span class="dt-chip">左半部分 = 本机真实使用数据（localStorage）</span>
+    <span class="dt-chip">右侧 = 项目评测口径（500 条测试集 · 静态基线）</span>
+    <div class="right">
+      <button class="tb-btn" id="btnBackHome" style="background:#fff;color:var(--brand-deep);">‹ 返回</button>
+      <button class="tb-btn" id="btnExport">导出数据</button>
+      <button class="tb-btn" id="btnWipe" style="background:#5C1A1A;">清空本地数据</button>
+    </div>
+  </div>
+  <div class="kpi-row" id="boardKPI"></div>
+  <div class="panel-2col">
+    <div class="panel"><h3>7 个 Skill 真实调用次数 <small>随咨询自动累计</small></h3><div id="boardSkill"></div></div>
+    <div class="panel"><h3>响应耗时（真实统计） <small>按路由模式</small></h3><div id="boardTime"></div></div>
+  </div>
+  <div class="panel-2col">
+    <div class="panel"><h3>最近咨询记录 <small>request 级事件流</small></h3><div id="boardEvents"></div></div>
+    <div class="panel">
+      <h3>项目评测基线 <small>静态口径 · 简历一致</small></h3>
+      <p style="font-size:12px;color:#42526A;line-height:2;">
+        智能路由准确率 <b>88% → 95%</b>（500 条测试集）<br>
+        知识库检索准确率 <b>87%</b>（混合检索 + RRF）<br>
+        多轮上下文理解 <b>60% → 92%</b>（100 条多轮对话）<br>
+        医学专业盲评 <b>4.5 vs 3.9</b>（三维度 · vs 豆包基线）</p>
+      <div style="margin-top:10px;" class="flowchips">
+        <span class="fchip">案例库</span><span class="farrow">→</span>
+        <span class="fchip">归因分析</span><span class="farrow">→</span>
+        <span class="fchip">优化 Prompt/路由</span><span class="farrow">→</span>
+        <span class="fchip">回归测试</span><span class="farrow">→</span>
+        <span class="fchip">上线验证</span>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>全链路埋点 <small>每次咨询按 request 串联（本地实现为事件日志）</small></h3>
+    <div class="flowchips">
+      <span class="fchip">请求进入</span><span class="farrow">→</span>
+      <span class="fchip">读取记忆/画像</span><span class="farrow">→</span>
+      <span class="fchip">路由决策</span><span class="farrow">→</span>
+      <span class="fchip">Worker 执行 × N</span><span class="farrow">→</span>
+      <span class="fchip">模型/工具/检索</span><span class="farrow">→</span>
+      <span class="fchip">返回结果</span>
+    </div>
+    <p style="font-size:11px;color:#5B6B84;margin-top:8px;">慢在模型还是工具？检索报错还是没搜到？红旗是否被正确拦截？——事件日志回答这三类问题（可在看板导出 JSON 复盘）。</p>
+  </div>
+</section>
+
+<!-- ═══════════ 模态：设置 / 约束 / 档案编辑 ═══════════ -->
+<div class="modal-mask" id="m-settings"><div class="modal">
+  <h3>⚙ 大模型接入（可选）</h3>
+  <label><input type="checkbox" id="setOn" style="width:auto;"> 启用大模型（关闭 = 本地演示引擎）</label>
+  <label>服务商预设</label>
+  <select id="setPreset">
+    <option value="deepseek">DeepSeek 官方（api.deepseek.com）</option>
+    <option value="ollama">Ollama 本地（localhost:11434）</option>
+    <option value="lmstudio">LM Studio 本地（localhost:1234）</option>
+    <option value="custom">自定义 OpenAI 兼容接口</option>
+  </select>
+  <label>接口地址 Base URL</label><input id="setBase" placeholder="https://api.deepseek.com/v1">
+  <label>API Key（本地服务可留空）</label><input id="setKey" type="password" placeholder="sk-...">
+  <label>模型名</label><input id="setModel" placeholder="deepseek-chat">
+  <p class="hint">说明：Key 仅保存在你本机浏览器。若浏览器报 CORS 跨域错误，请换支持浏览器直连的服务（如本地 Ollama/LM Studio，或带 CORS 的网关）。未启用/调用失败时自动回退本地演示引擎，功能不受影响。</p>
+  <div class="mrow">
+    <button class="mbtn gray" id="setTest">测试连接</button>
+    <button class="mbtn primary" id="setSave">保存</button>
+    <button class="mbtn gray" id="setClose">关闭</button>
+  </div>
+</div></div>
+
+<div class="modal-mask" id="m-harness"><div class="modal">
+  <h3>🧩 Harness 约束配置（YAML）与运行日志</h3>
+  <pre class="yaml" id="yamlText"></pre>
+  <p class="hint">运行时行为：Skill 越界调用 → 记录违规（软约束，不中断）；输出缺免责声明 / 高危未提示就医 → 自动修复并计数。</p>
+  <div id="hzLog" style="margin-top:8px;"></div>
+  <div class="mrow"><button class="mbtn primary" id="hzClose">关闭</button></div>
+</div></div>
+
+<div class="modal-mask" id="m-profile"><div class="modal">
+  <h3>✏️ 编辑健康档案</h3>
+  <label>年龄 / 性别</label><input id="pfAge" placeholder="如：34 岁 · 女">
+  <label>既往病史（顿号分隔）</label><input id="pfHis" placeholder="高血压、2型糖尿病">
+  <label>过敏史</label><input id="pfAl" placeholder="青霉素">
+  <label>当前用药（顿号分隔）</label><input id="pfMed" placeholder="缬沙坦、二甲双胍">
+  <label>生活方式</label><input id="pfLife" placeholder="每周运动约2次，常熬夜">
+  <p class="hint">手动编辑过的字段将标记为「本人填写」；对话中自动提取的标记为「对话提取」。</p>
+  <div class="mrow">
+    <button class="mbtn primary" id="pfSave">保存（写入本机）</button>
+    <button class="mbtn gray" id="pfCancel">取消</button>
+  </div>
+</div></div>
+
+<div id="toast"></div>
+
+<script>
+/* ═══ [S1] 工具函数 ═══ */
+const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+const el=h=>{const d=document.createElement('div');d.innerHTML=h.trim();return d.firstElementChild;};
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const nowMs=()=>performance.now();
+const cut=(s,n)=>{s=String(s||'');return s.length>n?s.slice(0,n)+'…':s;};
+function fmtMs(ms){return ms<1000?Math.round(ms)+'ms':(ms/1000).toFixed(1)+'s';}
+function fmtTime(ts){const d=new Date(ts);const p=n=>String(n).padStart(2,'0');return `${d.getMonth()+1}-${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;}
+function fingerprint(s){let h=5381;for(let i=0;i<s.length;i++){h=((h<<5)+h+s.charCodeAt(i))>>>0;}return 'f'+h.toString(16);}
+function bigrams(s){const t=String(s||'').toLowerCase().replace(/[，。？?！!、：:;；,.·()（）\[\]\s"“”]/g,'');const g=new Set();for(let i=0;i<t.length-1;i++)g.add(t.slice(i,i+2));if(t.length===1)g.add(t);return g;}
+function jac(a,b){if(!a.size||!b.size)return 0;let n=0;for(const x of a)if(b.has(x))n++;return n/(a.size+b.size-n);}
+function toks(s){return String(s||'').toLowerCase().split(/[^\w\u4e00-\u9fa5]+/).filter(Boolean);}
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._tm);t._tm=setTimeout(()=>t.classList.remove('show'),2200);}
+const Store={
+  get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}},
+  wipe(){try{['medix.profile','medix.sessions','medix.events','medix.llm','medix.skillcounts','medix.violations'].forEach(k=>localStorage.removeItem(k));}catch(e){}}
+};
+
+/* ═══ [S2] 医学知识库（可自行扩充：往数组里加条目即可） ═══
+   t: disease疾病 lifestyle生活方式 icd编码 guideline指南 symptom症状 redflag红旗 med用药 */
+const KB=[
+ {k:'htn',t:'disease',title:'高血压（原发性）',kw:['高血压','血压高','头晕','降压'],src:'《中国高血压防治指南》',
+  body:'· 未使用降压药情况下非同日3次测量诊室血压≥140/90mmHg即可诊断\n· 大多数患者无明显症状，部分表现为头晕、头痛、心悸\n· 长期控制不良可损伤心、脑、肾、眼\n· 治疗以降压药+生活方式干预为核心，需长期规律监测血压'},
+ {k:'htn_diet',t:'lifestyle',title:'高血压生活方式管理',kw:['高血压','饮食','运动','低盐'],src:'《中国高血压防治指南》',
+  body:'· 每日食盐摄入＜5g，减少酱油味精等隐性盐\n· 推荐 DASH 饮食：多蔬果、全谷物、低脂奶\n· 每周≥150分钟中等强度有氧（快走/游泳）\· 戒烟限酒，保持规律作息与情绪平稳\n· 家庭自测血压：早晚各一次并记录'},
+ {k:'dm',t:'disease',title:'2型糖尿病',kw:['糖尿病','血糖','多饮多尿'],src:'《中国2型糖尿病防治指南》',
+  body:'· 以慢性高血糖为特征的代谢性疾病，典型表现为多饮、多食、多尿、体重下降\n· 诊断：空腹血糖≥7.0mmol/L 或 OGTT 2h≥11.1mmol/L 或 HbA1c≥6.5%\n· 治疗金字塔：生活方式干预贯穿始终，二甲双胍为一线用药\n· 需每年筛查并发症（眼底、尿微量白蛋白、足部、血脂）'},
+ {k:'dm_diet',t:'lifestyle',title:'糖尿病饮食与运动',kw:['糖尿病','饮食','运动','控糖'],src:'《中国2型糖尿病防治指南》',
+  body:'· 定时定量，主食粗细搭配，全谷物占1/3以上\n· 限制添加糖与含糖饮料，水果在两餐之间适量\n· 每周≥150分钟有氧+2~3次抗阻训练，避免空腹运动\n· 随身携带糖果防低血糖，运动前后监测血糖'},
+ {k:'dm_comp',t:'disease',title:'糖尿病并发症（心血管等危症）',kw:['糖尿病','并发症','胸闷','冠心病'],src:'《中国2型糖尿病防治指南》',
+  body:'· 糖尿病被视为冠心病"等危症"，心血管风险显著升高\n· 常见并发症：糖尿病肾病、视网膜病变、神经病变、糖尿病足\n· 出现胸闷、胸痛、活动后气促时应优先排查心血管并发症\n· 建议每年心电图+血脂+尿微量白蛋白筛查'},
+ {k:'icd_i10',t:'icd',title:'原发性高血压 ICD-10 编码',kw:['ICD','编码','高血压','I10'],src:'ICD-10 国际疾病分类',
+  body:'· I10 原发性（特发性）高血压，细目常用 I10.x00x\n· 高血压性心脏病 I11，高血压性肾脏病 I12\n· 继发性高血压归类于 I15'},
+ {k:'icd_e11',t:'icd',title:'2型糖尿病 ICD-10 编码',kw:['ICD','编码','糖尿病','E11'],src:'ICD-10 国际疾病分类',
+  body:'· E11 2型糖尿病（E11.9 非并发症；伴并发症按部位细分）\n· E10 1型糖尿病；妊娠期糖尿病 O99.8'},
+ {k:'chd_g',t:'guideline',title:'冠心病诊疗要点（指南节选）',kw:['冠心病','胸闷','胸痛','心绞痛','指南'],src:'中华医学会心血管病学分会',
+  body:'· 典型心绞痛：胸骨后压榨感，劳力诱发，休息或含服硝酸甘油3~5分钟缓解\n· 疑诊患者首选心电图+心肌肌钙蛋白，必要时冠脉CTA/造影\n· 二级预防：抗血小板+他汀+血压血糖管理，戒烟为基础\n· 不稳定胸痛按急性冠脉综合征流程处理，勿拖延'},
+ {k:'sglt2_g',t:'guideline',title:'SGLT-2 抑制剂临床要点（指南节选）',kw:['SGLT2','降糖','心衰','指南'],src:'权威临床指南汇编',
+  body:'· SGLT-2抑制剂（如达格列净、恩格列净）除降糖外有心肾保护证据\n· 合并心衰/慢性肾病的2型糖尿病患者优先推荐\n· 常见注意：泌尿生殖感染风险、容量不足时慎用'},
+ {k:'htn_g',t:'guideline',title:'高血压基层诊疗要点（共识节选）',kw:['高血压','降压','共识','指南'],src:'中华医学会基层诊疗共识',
+  body:'· 降压目标一般＜140/90mmHg，可耐受者进一步降低\n· 常用五类一线药：CCB/ACEI/ARB/噻嗪类利尿剂/β受体阻滞剂\n· 单药不达标可联合，缬沙坦属 ARB 类\n· 强调家庭血压监测与长期依从'},
+ {k:'cold',t:'disease',title:'普通感冒与流感',kw:['感冒','流感','鼻塞','咽痛'],src:'急性呼吸道感染诊疗要点',
+  body:'· 普通感冒：鼻塞流涕咽痛为主，发热轻，5~7天自限\n· 流感：高热、全身酸痛、乏力明显，48小时内抗病毒效果最好\n· 对症为主：休息补水，退热可用对乙酰氨基酚（按说明书）\n· 出现气促、高热不退、精神差应及时就诊'},
+ {k:'cough',t:'symptom',title:'咳嗽的常见原因',kw:['咳嗽','咳痰','咽痒'],src:'呼吸系统诊疗要点',
+  body:'· 急性咳嗽（<3周）多见于感冒、急性支气管炎\n· 慢性咳嗽（>8周）：咳嗽变异性哮喘、鼻后滴漏、胃食管反流等\n· 伴咯血、消瘦、长期低热需警惕结核与肿瘤，及时就诊'},
+ {k:'dizzy',t:'symptom',title:'头晕的常见原因',kw:['头晕','眩晕','站不稳'],src:'神经内科诊疗要点',
+  body:'· 常见原因：血压波动、耳石症（翻身诱发短暂眩晕）、颈椎问题、睡眠不足、低血糖\n· 伴言语不清、肢体无力、复视属红旗信号，警惕脑血管事件\n· 高血压患者头晕建议先复测血压并记录'},
+ {k:'headache',t:'symptom',title:'头痛分类与危险信号',kw:['头痛','头疼','偏头痛','跳痛'],src:'神经内科诊疗要点',
+  body:'· 原发性：紧张型（双侧紧箍感）、偏头痛（单侧搏动/跳痛，可伴恶心畏光）\n· 继发危险信号（红旗）：雷击样剧痛、伴发热颈强直、伴视物模糊/呕吐、外伤后\n· 血压显著升高也可引起搏动性头痛，建议同步测血压\n· 频繁发作或性质改变应就诊评估'},
+ {k:'insomnia',t:'lifestyle',title:'睡眠改善建议',kw:['失眠','睡眠','熬夜'],src:'睡眠卫生指导',
+  body:'· 固定起床时间，白天小睡＜30分钟\n· 睡前1小时远离手机强光，卧室暗、静、凉\n· 午后避免咖啡浓茶，晚餐不过饱\n· 躺下20分钟未入睡可起身做放松活动再回床'},
+ {k:'chest_tight',t:'symptom',title:'胸闷的常见原因',kw:['胸闷','气短','压迫感'],src:'心内科诊疗要点',
+  body:'· 常见原因：心脏（冠心病、心律失常）、肺部（哮喘、慢阻肺）、功能性（焦虑、久坐）\n· 糖尿病、高血压、吸烟者是心血管胸闷的高危人群，应优先排查\n· 胸闷伴出冷汗、放射痛、活动后加重属高危表现\n· 建议完善心电图，必要时行动态心电图或运动负荷试验'},
+ {k:'palp',t:'symptom',title:'心悸的常见原因',kw:['心悸','心跳快','早搏'],src:'心内科诊疗要点',
+  body:'· 常见：窦性心动过速（紧张、咖啡因、发热）、早搏、阵发性室上速\n· 伴胸闷胸痛、晕厥、黑矇者需尽快心电图评估\n· 记录发作时间与诱因有助诊断，可尝试动态心电图捕捉'},
+ {k:'diarrhea',t:'symptom',title:'腹泻的处理要点',kw:['腹泻','拉肚子','脱水'],src:'消化系统诊疗要点',
+  body:'· 多数为病毒性自限，核心是防脱水：口服补液盐、清淡饮食\n· 伴高热、血便、严重腹痛提示细菌性肠炎，需就诊\n· 老人儿童注意尿量与精神状态，脱水明显及时就医'},
+ {k:'rash',t:'symptom',title:'皮疹初步识别',kw:['皮疹','瘙痒','过敏'],src:'皮肤科诊疗要点',
+  body:'· 常见：接触性/荨麻疹（风团瘙痒）、湿疹（反复）、药疹（用药后出现）\n· 用药后出现皮疹警惕药物过敏，应停药并就诊\n· 伴面部肿胀、呼吸困难为严重过敏反应，立即急救就医'},
+ {k:'fever',t:'symptom',title:'发热的分级与处理',kw:['发热','发烧','体温'],src:'感染诊疗要点',
+  body:'· 腋温≥37.3℃为发热，38.5℃以上或明显不适可用退热药\n· 伴随观察：咽痛、咳嗽、尿路刺激征、皮疹等定位线索\n· 持续高热>3天、意识改变、剧烈头痛需及时就诊'},
+ {k:'cp_red',t:'redflag',title:'急性胸痛（红旗症状）',kw:['胸痛','胸口疼','心梗'],src:'胸痛中心救治规范',
+  body:'· 突发压榨样/撕裂样胸痛，可放射至左肩、下颌，伴出冷汗、呼吸困难\n· 高度警惕急性心肌梗死、主动脉夹层、肺栓塞\n· 正确做法：立即拨打120，停止活动静卧，勿自行驾车就医\n· 时间就是心肌，勿等待症状自行缓解'},
+ {k:'dyspnea_red',t:'redflag',title:'呼吸困难（红旗症状）',kw:['呼吸困难','喘不上气','气促'],src:'急诊救治规范',
+  body:'· 突发严重气促、端坐呼吸、口唇发绀属急症\n· 常见危重原因：心衰急性加重、重症哮喘、气胸、肺栓塞\n· 立即就医或拨打120，途中保持坐位前倾有利呼吸'},
+ {k:'syncope_red',t:'redflag',title:'晕厥与意识改变（红旗症状）',kw:['晕厥','昏倒','意识模糊'],src:'急诊救治规范',
+  body:'· 突发意识丧失需排除心源性晕厥、脑血管事件、低血糖\n· 伴胸痛、心悸、抽搐或运动中发生者风险高\n· 将患者置于安全体位，呼叫120；意识不清时勿喂水喂食'},
+ {k:'pcn',t:'med',title:'青霉素过敏安全提示',kw:['青霉素','过敏','皮试'],src:'药物安全规范',
+  body:'· 青霉素类使用前必须皮试，过敏者禁用并告知医生\n· 严重过敏可致过敏性休克（皮疹+喉头水肿+血压下降）\n· 就诊时主动出示过敏史；交叉过敏者慎用头孢类'},
+ {k:'metformin',t:'med',title:'二甲双胍用药提示',kw:['二甲双胍','漏服','降糖'],src:'药物使用指导',
+  body:'· 随餐或餐后服用可减少胃肠反应\n· 漏服处理：想起时距下次服药较近则跳过，勿双倍补服\n· 造影检查前遵医嘱暂停；长期使用注意监测维生素B12'},
+ {k:'valsartan',t:'med',title:'缬沙坦用药提示',kw:['缬沙坦','降压','ARB'],src:'药物使用指导',
+  body:'· ARB类降压药，每日固定时间服用，血压监测记录\n· 妊娠禁用；与保钾利尿剂合用注意血钾\n· 不可自行停药，调量遵医嘱'},
+ {k:'hlp',t:'disease',title:'高血脂（血脂异常）',kw:['高血脂','胆固醇','甘油三酯'],src:'血脂管理指南',
+  body:'· 关注 LDL-C（坏胆固醇）达标，高危人群目标更严格\n· 治疗基础：饮食控油控糖+每周运动；必要时他汀类药物\n· 每年复查血脂，合并高血压糖尿病者更需综合管理'},
+ {k:'cervical',t:'disease',title:'颈椎病与颈性不适',kw:['颈椎','脖子疼','手麻'],src:'骨科诊疗要点',
+  body:'· 长期低头、枕头不合适是常见诱因，可伴颈肩痛、手麻、头晕\n· 红旗：行走踩棉感、持物不稳、大小便功能障碍需尽快就诊\n· 日常：屏幕与视线平齐，每40分钟活动颈肩，加强颈背肌锻炼'},
+ {k:'gastritis',t:'disease',title:'慢性胃炎与胃部不适',kw:['胃炎','胃痛','反酸'],src:'消化系统诊疗要点',
+  body:'· 常见表现：上腹隐痛、饱胀、反酸，与饮食不规律、幽门螺杆菌相关\n· 建议：规律三餐、少辛辣酒精；症状反复可检测幽门螺杆菌\n· 警报信号：消瘦、黑便、吞咽困难、贫血需胃镜检查'},
+ {k:'exercise',t:'lifestyle',title:'通用运动处方',kw:['运动','锻炼','有氧'],src:'全民健身指南',
+  body:'· 每周≥150分钟中等强度有氧，可拆为每天30分钟快走\n· 每周2~3次力量训练（弹力带/深蹲/俯卧撑）\n· 循序渐进，运动中心率≈170-年龄为宜\n· 慢病患者开始新运动计划前建议评估'},
+ {k:'bp_monitor',t:'lifestyle',title:'家庭血压监测方法',kw:['血压','测量','监测'],src:'高血压管理共识',
+  body:'· 测前静坐5分钟，袖带与心脏同高，测前30分钟禁烟咖啡\n· 早晚各测1~2次，记录成册供医生调药参考\n· 诊室血压达标≠全天达标，家庭监测更真实'}
+];
+
+/* ═══ [S3] 混合检索：向量路（字符bigram Jaccard）+ 关键词路 + RRF融合 ═══ */
+function retrieve(q,opt={}){
+  const type=opt.type||null,k=opt.k||3;
+  const pool=KB.filter(d=>!type||d.t===type);
+  if(!pool.length)return [];
+  const qb=bigrams(q);
+  const qtk=toks(q).filter(t=>t.length>=2||/[\u4e00-\u9fa5]/.test(t));
+  const vecList=pool.map(d=>({d,s:jac(qb,bigrams(d.title+' '+(d.kw||[]).join(' ')+' '+String(d.body||'').slice(0,140)))}))
+                    .sort((a,b)=>b.s-a.s).slice(0,5);
+  const kwList=pool.map(d=>{let s=0;
+    for(const t of qtk){if(d.title.includes(t))s+=3;if((d.kw||[]).some(w=>w.includes(t)||t.includes(w)))s+=2;if(String(d.body).includes(t))s+=1;}
+    return {d,s};}).sort((a,b)=>b.s-a.s).slice(0,5);
+  const score=new Map();
+  const add=(arr)=>arr.forEach((x,i)=>{const id=x.d.k;score.set(id,(score.get(id)||0)+1/(60+i+1));});
+  add(vecList);add(kwList);
+  return [...score.entries()].sort((a,b)=>b[1]-a[1]).slice(0,k).map(([id])=>pool.find(d=>d.k===id)).filter(Boolean);
+}
+
+/* ═══ [S4] 7 个原子 Skills（真实函数，可在控制台直接调用） ═══ */
+const SkillCounts=Store.get('medix.skillcounts',{});
+function useSkill(n){SkillCounts[n]=(SkillCounts[n]||0)+1;Store.set('medix.skillcounts',SkillCounts);}
+function riskLevelOf(syms){
+  const has=w=>syms.some(s=>s.includes(w));
+  if(has('胸痛')||has('胸口疼')||has('心口疼')||has('呼吸困难')||has('喘不上气')||has('晕厥')||has('昏倒')||has('意识'))
+    return ['紧急','立即拨打 120 或前往急诊，勿自行驾车；等待时静卧并通知家属。'];
+  if(has('胸闷')&&(has('出冷汗')||has('心悸')||has('出汗')))
+    return ['高危','建议 24 小时内至心内科/急诊完善心电图等检查；症状加重立即急诊。'];
+  if(syms.length>=2||has('发热')||has('发烧')||has('剧烈'))
+    return ['中危','建议门诊就诊；记录症状变化（起病时间 / 诱因 / 伴随症状）。'];
+  if(!syms.length)return ['无法评估','未检测到明确症状关键词，建议补充描述或进行咨询。'];
+  return ['低危','可先居家观察与生活调整；若持续超过 1 周或加重，及时就诊。'];
+}
+const SKILLS={
+  search_knowledge:{desc:'通用医学知识检索（混合检索：向量路+关键词路，RRF融合 top3）',
+    fn:async q=>{useSkill('search_knowledge');await sleep(60);return {skill:'search_knowledge',docs:retrieve(q,{k:3})};}},
+  assess_risk:{desc:'症状紧急程度判断：红旗规则引擎先筛，知识库补充依据，输出四级风险',
+    fn:async(q,ctx)=>{useSkill('assess_risk');await sleep(60);
+      const syms=(ctx&&ctx.syms)||[];
+      const [level,advice]=riskLevelOf(syms);
+      const docs=retrieve((syms.join(' ')||q)+' 就医', {k:2});
+      return {skill:'assess_risk',level,advice,syms,docs};}},
+  analyze_symptoms:{desc:'症状关联分析：身体系统识别 + 多系统判断 + 疾病关联推理',
+    fn:async(q,ctx)=>{useSkill('analyze_symptoms');await sleep(60);
+      const SYS={'头晕':'神经','头痛':'神经','头疼':'神经','失眠':'神经','视物模糊':'神经','晕厥':'神经','发热':'全身','发烧':'全身','乏力':'全身','出汗':'全身','出冷汗':'全身','咳嗽':'呼吸','呼吸困难':'呼吸','喉咙痛':'呼吸','胸闷':'心血管','胸痛':'心血管','心悸':'心血管','恶心':'消化','腹泻':'消化','腹痛':'消化','皮疹':'皮肤','尿频':'泌尿'};
+      const syms=(ctx&&ctx.syms)||[];
+      const systems=[...new Set(syms.map(s=>SYS[s]||'其他'))];
+      const guesses=[];
+      if(systems.includes('心血管'))guesses.push('心血管疾病（冠心病、心律失常等，高血压/糖尿病者优先排查）');
+      if(systems.includes('呼吸'))guesses.push('呼吸系统疾病（呼吸道感染、哮喘等）');
+      if(systems.includes('神经'))guesses.push('血压波动、偏头痛、颈椎问题或睡眠不足等');
+      if(systems.includes('消化'))guesses.push('急性胃肠炎等消化系统问题');
+      if(systems.includes('全身'))guesses.push('感染、贫血或疲劳/压力相关');
+      const docs=syms.length?retrieve(syms.join(' '),{k:2}):[];
+      return {skill:'analyze_symptoms',systems,guesses,docs,multi:systems.length>1};}},
+  recommend_lifestyle:{desc:'个性化生活方式指导：饮食/运动/睡眠/用药四维建议',
+    fn:async q=>{useSkill('recommend_lifestyle');await sleep(60);
+      const docs=retrieve(q,{type:'lifestyle',k:2});
+      const tips=docs.map(d=>String(d.body).split('\n')).flat().map(s=>s.replace(/^[·•-]\s*/,'')).filter(Boolean).slice(0,5);
+      return {skill:'recommend_lifestyle',docs,tips};}},
+  disease_code:{desc:'标准化疾病编码查询：疾病名称 → ICD-10 编码与分类',
+    fn:async q=>{useSkill('disease_code');await sleep(50);
+      const docs=retrieve(q,{type:'icd',k:3});
+      return {skill:'disease_code',docs,found:docs.length>0};}},
+  clinical_guideline:{desc:'权威诊疗指南检索：中华医学会等权威机构指南与共识（官方标准）',
+    fn:async q=>{useSkill('clinical_guideline');await sleep(80);
+      const docs=retrieve(q,{type:'guideline',k:2});
+      return {skill:'clinical_guideline',docs,found:docs.length>0};}},
+  deep_research:{desc:'复杂问题深度研究：多来源信息综合 + 证据等级标注（本机版本基于本地库综合）',
+    fn:async q=>{useSkill('deep_research');await sleep(150);
+      const docs=retrieve(q,{k:4});
+      return {skill:'deep_research',docs,note:'已综合本地知识库多来源内容；联网文献检索在本地模式下不可用。'};}}
+};
+const AGENTS={
+  consult:{key:'consult',name:'ConsultationAgent',cn:'健康咨询',desc:'全科大夫：健康科普与生活指导',color:'var(--ag-consult)',
+    skills:['search_knowledge','recommend_lifestyle','analyze_symptoms']},
+  diag:{key:'diag',name:'DiagnosticAgent',cn:'症状诊断',desc:'专科医生：症状分析与风险分级',color:'var(--ag-diag)',
+    skills:['assess_risk','analyze_symptoms','disease_code','search_knowledge']},
+  research:{key:'research',name:'ResearchAgent',cn:'医学研究',desc:'学术专家：指南检索与深度研究',color:'var(--ag-research)',
+    skills:['clinical_guideline','deep_research','search_knowledge']}
+};
+
+/* ═══ [S5] 用户画像（本地持久化 · 字段级来源 · 对话提取） ═══ */
+const Profile={
+  data:Store.get('medix.profile',{}),   /* {age:{v,src}, his:[{v,src}], al:[...], med:[...], life:[...]} */
+  save(){Store.set('medix.profile',this.data);},
+  isEmpty(){return !this.data.age&&!this.data.his?.length&&!this.data.al?.length&&!this.data.med?.length&&!this.data.life?.length;},
+  listStr(field){const f=this.data[field];return !f?'':Array.isArray(f)?f.map(x=>x.v).join('、'):(f.v||'');},
+  injectShort(){
+    if(this.isEmpty())return '';
+    const parts=[];
+    if(this.data.age)parts.push(this.data.age.v);
+    if(this.data.his?.length)parts.push(this.data.his.map(x=>x.v).join('、'));
+    if(this.data.al?.length)parts.push('过敏：'+this.data.al.map(x=>x.v).join('、'));
+    if(this.data.med?.length)parts.push('用药：'+this.data.med.map(x=>x.v).join('、'));
+    return cut(parts.join('｜'),60);
+  },
+  injectText(){
+    if(this.isEmpty())return '（空）';
+    return '年龄性别：'+(this.data.age?this.data.age.v:'未填')+'；病史：'+(this.listStr('his')||'未填')+'；过敏：'+(this.listStr('al')||'未填')+'；用药：'+(this.listStr('med')||'未填')+'；生活方式：'+(this.listStr('life')||'未填');
+  },
+  addIfNew(field,v,src){
+    v=v.trim();if(!v)return false;
+    const cur=this.data[field];
+    if(field==='age'){if(!cur){this.data.age={v,src};return true;}return false;}
+    const arr=Array.isArray(cur)?cur:[];
+    if(arr.some(x=>x.v.includes(v)||v.includes(x.v)))return false;
+    arr.push({v,src});this.data[field]=arr;return true;
+  },
+  extract(q){   /* 从对话中提取画像（对话提取来源），返回新增项 */
+    const added=[];
+    if(/青霉素/.test(q)&&this.addIfNew('al','青霉素','ai'))added.push('青霉素过敏');
+    const dis=['高血压','糖尿病','冠心病','哮喘','高血脂','颈椎病','胃炎'].filter(d=>q.includes(d));
+    dis.forEach(d=>{if(this.addIfNew('his',d,'ai'))added.push(d);});
+    const m=q.match(/(\d{1,3})\s*岁/);
+    if(m&&this.addIfNew('age',m[1]+'岁','ai'))added.push(m[1]+'岁');
+    const meds=['二甲双胍','缬沙坦','阿司匹林','他汀','胰岛素'].filter(x=>q.includes(x));
+    meds.forEach(x=>{if(this.addIfNew('med',x,'ai'))added.push('用药'+x);});
+    if(added.length)this.save();
+    return added;
+  },
+  seed(){
+    this.data={age:{v:'34 岁 · 女',src:'user'},
+      his:[{v:'高血压',src:'user'},{v:'2型糖尿病',src:'ai'}],
+      al:[{v:'青霉素',src:'user'}],
+      med:[{v:'缬沙坦',src:'user'},{v:'二甲双胍',src:'user'}],
+      life:[{v:'每周运动约2次，常熬夜',src:'ai'}]};
+    this.save();
+  }
+};
+
+/* ═══ [S6] 短期记忆（单例）+ 熵管理（指纹去重 + 5轮滑动窗口 + 早期压缩） ═══ */
+const STM={
+  messages:[],summary:'',rawCount:0,dedupCount:0,compressedCount:0,
+  add(role,content){
+    this.rawCount++;
+    const fp=fingerprint(role+'|'+content);
+    if(this.messages.some(m=>m.fp===fp)){this.dedupCount++;return;}   /* MD5指纹去重（此处用djb2演示） */
+    this.messages.push({role,content,fp});
+    this.maintain();
+  },
+  maintain(){   /* 熵管理：去重已在上一步；此处做滑动窗口+压缩 */
+    const KEEP=10;
+    if(this.messages.length>KEEP){
+      const early=this.messages.slice(0,this.messages.length-KEEP);
+      this.messages=this.messages.slice(-KEEP);
+      const qs=early.filter(m=>m.role==='user').map(m=>cut(m.content,36));
+      this.summary=[this.summary,...qs].filter(Boolean).slice(-6).join('；');
+      this.compressedCount+=early.length;
+    }
+  },
+  context(){const full=this.messages.slice(-10);return {summary:this.summary,messages:full,returned:full.length};},
+  reset(){this.messages=[];this.summary='';this.rawCount=0;this.dedupCount=0;this.compressedCount=0;}
+};
+
+/* ═══ [S7] 长期记忆（Mem0 式：会话总结向量化→本机存储→top3 相似检索） ═══ */
+const LongTerm={
+  list:Store.get('medix.sessions',[]),
+  save(entry){entry.ts=entry.ts||Date.now();this.list.unshift(entry);if(this.list.length>200)this.list.length=200;Store.set('medix.sessions',this.list);},
+  search(q,k=3){const qb=bigrams(q);
+    return this.list.map(s=>({s,score:jac(qb,bigrams(s.q+' '+(s.tags||[]).join(' ')+' '+(s.skills||[]).join(' ')))}))
+      .filter(x=>x.score>0.06).sort((a,b)=>b.score-a.score).slice(0,k);}
+};
+
+/* ═══ [S8] Harness 约束系统（YAML 显式定义 + 运行时软校验 + 输出自动修复） ═══ */
+const Harness={
+  cfg:{maxToolCalls:2,maxIterations:3,maxClarifyPerSession:1,
+       disclaimer:'⚠️ 以上信息仅供参考，不能替代专业医生诊断',
+       redFlagPolicy:'禁止追问，直接完整评估并提示就医',
+       redFlags:['胸痛','胸口疼','心口疼','呼吸困难','喘不上气','意识模糊','意识不清','晕厥','昏倒','剧烈头痛','雷击样','大出血','抽搐']},
+  yaml:`# MediX Harness 约束配置（本机运行时真实生效）
+version: "1.0"
+agents:
+  ConsultationAgent:  {role: 全科健康咨询与生活指导, allowed_tools: [search_knowledge, recommend_lifestyle, analyze_symptoms]}
+  DiagnosticAgent:    {role: 症状分析与风险分级,     allowed_tools: [assess_risk, analyze_symptoms, disease_code, search_knowledge]}
+  ResearchAgent:      {role: 循证指南检索与深度研究, allowed_tools: [clinical_guideline, deep_research, search_knowledge]}
+limits:
+  max_tool_calls: 2          # 硬性限制：防止过度调用（达到上限强制总结作答）
+  max_iterations: 3
+  max_clarify_per_session: 1 # 每会话最多追问一次
+output_rules:
+  disclaimer_required: "⚠️ 以上信息仅供参考，不能替代专业医生诊断"
+  red_flag_warning_required: true
+  auto_fix: true             # 缺失自动补全（软约束 → 自动修复）
+memory:
+  short_term: {window_turns: 5, dedup: fingerprint, compress_early: summary}
+  long_term:  {top_k: 3, store: local}
+safety:
+  red_flag_policy: 禁止追问，直接完整评估并提示就医
+  red_flags: [胸痛, 呼吸困难, 意识模糊, 晕厥, 剧烈头痛, 大出血, 抽搐]`,
+  violations:Store.get('medix.violations',[]),
+  log(kind,agent,detail,fixed){this.violations.unshift({ts:Date.now(),kind,agent,detail,fixed:!!fixed});
+    if(this.violations.length>100)this.violations.length=100;Store.set('medix.violations',this.violations);},
+  checkTool(agentKey,skill){   /* 软约束：越界记录不中断（保留跨域调用灵活性） */
+    const A=AGENTS[agentKey];
+    if(!A.skills.includes(skill))this.log('tool_scope',A.name,'越界调用 '+skill,false);},
+  autoFix(text,{red=false}={}){
+    let t=String(text||'');const fixes=[];
+    if(!t.includes('仅供参考')){t+=`<div class="disc">${this.cfg.disclaimer}</div>`;fixes.push('补全免责声明');}
+    if(red&&!t.includes('立即就医')&&!t.includes('120')&&!t.includes('急诊')){
+      t=`<div class="disc" style="color:#C92A2A;background:#FDECEC;">⚠️ 检测到高危症状，请立即就医（拨打 120 / 前往急诊）。</div>`+t;fixes.push('补全就医警告');}
+    if(fixes.length)this.log('auto_fix','输出修复器',fixes.join('、'),true);
+    return t;}
+};
+
+/* ═══ [S9] 意图识别与智能路由（SwarmCoordinator 的路由决策） ═══ */
+const SYMPTOMS=['头晕','头痛','头疼','发热','发烧','咳嗽','胸闷','胸痛','心悸','恶心','出冷汗','出汗','呼吸困难','喘不上气','腹泻','皮疹','乏力','晕厥','昏倒','失眠','腹痛','视物模糊','尿频','喉咙痛','意识模糊','意识不清'];
+const RED_FLAGS=Harness.cfg.redFlags;
+const RED_ADVICE='立即拨打 120 或前往就近医院急诊，勿自行驾车；等待期间保持静卧，请家属陪同。';
+function classify(q){
+  const red=RED_FLAGS.find(w=>q.includes(w))||null;
+  const syms=SYMPTOMS.filter(s=>q.includes(s));
+  const intents=[];
+  if(/ICD|icd|编码/.test(q))intents.push('icd');
+  if(/指南|共识|循证|文献|临床研究|最新方案|疗效/.test(q))intents.push('guideline');
+  if((syms.length>=1&&(/怎么回事|什么病|什么原因|严重吗|鉴别|分析|风险|怎么办/.test(q)||q.length<=12))||syms.length>=2)intents.push('diagnose');
+  if(/饮食|运动|作息|生活方式|怎么调理|注意什么|护理|怎么办/.test(q))intents.push('lifestyle');
+  if(!intents.length||/是什么|什么是|介绍|科普|并发症|会传染|能治好吗/.test(q))intents.push('consult');
+  return {red,redWord:red,syms,intents:[...new Set(intents)]};
+}
+function needsClarify(q,cls){   /* 三条同时满足才追问；画像已有不算缺失 */
+  if(cls.red)return false;
+  if(!cls.syms.length)return false;                                                       /* ① 仅症状咨询/风险评估类才追问，纯科普不追问 */
+  if(!(cls.intents.includes('diagnose')||cls.intents.includes('lifestyle')))return false;
+  if(q.length>14)return false;                                                            /* ② 描述已较充分 */
+  if(/天|小时|周|月|年|分|程度|血压|血糖|体温/.test(q))return false;                        /* ② 已含动态信息 */
+  return true;                                                                            /* ③ 动态信息缺失且无法推断 */
+}
+function resolveFollowup(q){   /* 多轮：依赖上一轮主题（短期记忆） */
+  if(!S.lastTopic)return {q,merged:false};
+  const c0=classify(q);
+  const vague=q.length<=12&&!c0.syms.length&&!c0.intents.includes('icd')&&!c0.intents.includes('guideline');
+  if(vague&&/[呢吗]|那|还|再|以上|这个|它/.test(q))return {q:S.lastTopic+'；'+q,merged:true};
+  return {q,merged:false};
+}
+function decompose(cls){   /* LeadAgent 任务分解：意图→子任务→Worker */
+  const map={diagnose:'diag',icd:'diag',guideline:'research',consult:'consult',lifestyle:'consult'};
+  const seen=new Set();const out=[];
+  for(const it of cls.intents){const ak=map[it];
+    if(ak&&!seen.has(ak)){seen.add(ak);out.push({agentKey:ak,intent:it,
+      desc:{diagnose:'症状分析与风险分级',icd:'标准化编码查询',guideline:'权威指南与循证检索',consult:'疾病知识与科普解释',lifestyle:'生活方式与建议'}[it]});}}
+  return out.length?out:[{agentKey:'consult',intent:'consult',desc:'通用健康咨询'}];
+}
+
+/* ═══ [S10] Agent 执行（ReAct 循环：Think→Act→Observe，max 2 工具/3 轮） ═══ */
+function planSkills(agentKey,intents){
+  let plan;
+  if(intents.includes('diagnose'))plan=['analyze_symptoms','assess_risk'];
+  else if(intents.includes('lifestyle'))plan=['search_knowledge','recommend_lifestyle'];
+  else if(intents.includes('icd'))plan=['disease_code'];
+  else if(intents.includes('guideline'))plan=['clinical_guideline'];
+  else plan=['search_knowledge'];
+  if(agentKey==='research')plan=['clinical_guideline'];
+  return plan.slice(0,Harness.cfg.maxToolCalls);
+}
+async function runWorker(agentKey,q,cls){
+  const A=AGENTS[agentKey];const t0=nowMs();const steps=[];const used=[];let docs=[];const out={};
+  steps.push({k:'think',text:'分析「'+cut(q,16)+'」，规划所需能力…'});
+  const plan=planSkills(agentKey,cls.intents);
+  for(const sk of plan){
+    Harness.checkTool(agentKey,sk);                    /* 运行时软校验 */
+    const r=await SKILLS[sk].fn(q,cls);
+    used.push({sk});steps.push({k:'observe',text:'调用 '+sk+' ✓'});
+    out[sk]=r;docs=docs.concat(r.docs||[]);
+    if(r.level==='紧急')break;                          /* 紧急直接短路 */
+  }
+  const ms=nowMs()-t0;
+  return {agent:A,steps,used,docs,out,ms};
+}
+function workerSections(r,cls){
+  const A=r.agent,o=r.out,secs=[];
+  if(o.analyze_symptoms){
+    const s=o.analyze_symptoms;
+    secs.push({h:'症状分析',b:'涉及系统：'+(s.systems.join('、')||'未识别')+(s.systems.length>1?'（多系统）':'')+
+      (s.guesses.length?('\n可能关联：'+s.guesses.join('；')):'')});
+  }
+  if(o.assess_risk){
+    const s=o.assess_risk;
+    secs.push({h:'风险分级',b:'['+s.level+'] '+s.advice});
+  }
+  if(o.search_knowledge&&o.search_knowledge.docs.length){
+    const d=o.search_knowledge.docs[0];
+    secs.push({h:'健康要点（'+d.title+'）',b:String(d.body).split('\n').slice(0,3).join('\n')});
+  }
+  if(o.recommend_lifestyle&&(o.recommend_lifestyle.tips.length||o.recommend_lifestyle.docs.length)){
+    const s=o.recommend_lifestyle;
+    const tips=s.tips.length?s.tips:String(s.docs[0]?s.docs[0].body:'').split('\n').map(x=>x.replace(/^[·•-]\s*/,'')).filter(Boolean);
+    secs.push({h:'生活方式建议',b:tips.slice(0,4).map(x=>'· '+x).join('\n')});
+  }
+  if(o.disease_code&&o.disease_code.docs.length){
+    secs.push({h:'ICD-10 编码',b:o.disease_code.docs.map(d=>d.title.replace(' ICD-10 编码','')+'：'+String(d.body).split('\n')[0].replace(/^[·•-]\s*/,'')).join('\n')});
+  }
+  if(o.clinical_guideline&&o.clinical_rule!==false&&o.clinical_guideline.docs.length){
+    const d=o.clinical_guideline.docs[0];
+    secs.push({h:'权威依据（'+d.title+'）',b:String(d.body).split('\n').slice(0,3).join('\n')+'\n来源：'+d.src});
+  }
+  if(o.deep_research){
+    const s=o.deep_research;
+    secs.push({h:'深度研究综合',b:(s.docs.slice(0,2).map(d=>'· '+d.title+'（'+d.src+'）').join('\n')||'· 本地库暂无覆盖')+'\n'+(s.note||'')});
+  }
+  return secs;
+}
+function localMerge(workers,cls){
+  /* LeadAgent 汇总：冲突时按专业优先级（风险评估以 DiagnosticAgent 为准） */
+  const order={diag:0,research:1,consult:2};
+  const ws=[...workers].sort((a,b)=>order[a.agent.key]-order[b.agent.key]);
+  const secs=[];
+  ws.forEach(w=>secs.push(...workerSections(w,cls)));
+  const seen=new Set();const uniq=secs.filter(s=>{const key=s.h+s.b;if(seen.has(key))return false;seen.add(key);return true;});
+  return uniq.map(s=>'<div class="ans-sec"><b>'+esc(s.h)+'</b><br>'+esc(s.b).replace(/\n/g,'<br>')+'</div>').join('');
+}
+async function llmAnswer(workerOrMerge,q,profText,memSummary,docs){
+  const c=LLM.cfg();
+  const docText=docs.slice(0,3).map(d=>'【'+d.title+'】'+String(d.body).replace(/\n/g,'；')+'（来源：'+d.src+'）').join('\n');
+  const sys='你是 MediX 多智能体医疗助手中的'+(workerOrMerge.cn||workerOrMerge)+'。'+
+    '用简体中文、分点作答，不超过200字，面向普通用户，给出可执行建议；'+
+    '不得下确定性诊断；必须以一行"⚠️ 以上信息仅供参考，不能替代专业医生诊断"结尾；'+
+    '若涉及高危症状（胸痛/呼吸困难/意识改变等）必须首先建议立即拨打120或急诊。'+
+    '\n可用知识（RAG检索，含来源，优先采用）：\n'+(docText||'（无）')+
+    '\n用户画像（可能过时，仅供背景参考，不得仅凭画像下诊断）：'+profText+
+    '\n对话摘要：'+(memSummary||'（无）');
+  return await LLM.chat([{role:'system',content:sys},{role:'user',content:q}]);
+}
+
+/* ═══ [S11] 大模型客户端（OpenAI 兼容；未配置则全流程本地引擎） ═══ */
+const LLM={
+  cfg(){return Object.assign({enabled:false,base:'https://api.deepseek.com/v1',key:'',model:'deepseek-chat',temp:0.5},Store.get('medix.llm',{}));},
+  save(c){Store.set('medix.llm',c);},
+  async chat(messages,opt={}){
+    const c=this.cfg();
+    if(!c.enabled)throw new Error('未启用大模型');
+    const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),opt.timeout||30000);
+    try{
+      const r=await fetch(c.base.replace(/\/+$/,'')+'/chat/completions',{
+        method:'POST',
+        headers:Object.assign({'Content-Type':'application/json'},c.key?{Authorization:'Bearer '+c.key}:{}),
+        body:JSON.stringify({model:c.model,messages,temperature:c.temp==null?0.5:c.temp}),
+        signal:ctl.signal});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      const j=await r.json();
+      const txt=j&&j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
+      if(!txt)throw new Error('空响应');
+      return txt;
+    }finally{clearTimeout(tm);}
+  }
+};
+
+/* ═══ 事件日志（看板/周报数据源） ═══ */
+const Log={events:Store.get('medix.events',[]),
+  add(e){e.ts=Date.now();this.events.unshift(e);if(this.events.length>300)this.events.length=300;Store.set('medix.events',this.events);}};
+
+/* ═══ 会话状态 ═══ */
+const S={lastTopic:null,askedClarify:false,pendingClarify:null,busy:false};
+
+/* ═══ [S12] 页面渲染 ═══ */
+function switchView(v){
+  $$('.view').forEach(x=>x.classList.remove('active'));
+  const target=$('#view-'+v);
+  if(target)target.classList.add('active');
+  document.body.dataset.view=v;
+  $$('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.nav===v));
+  if(v==='profile')renderProfile();
+  if(v==='history')renderHistory();
+  if(v==='board')renderBoard();
+  if(v==='home')renderHome();
+  window.scrollTo(0,0);
+}
+function renderHome(){$('#profileNudge').style.display=Profile.isEmpty()?'block':'none';}
+
+/* —— 对话渲染 —— */
+const msgsEl=$('#msgs');
+const EMPTY_CHAT=`<div class="chat-empty"><div class="ce-ico">🩺</div>
+  <div class="ce-t1">你好，我是 MediX 医疗助手</div>
+  <div class="ce-t2">真实运行的多智能体咨询引擎 · 数据仅存本机</div>
+  <div class="ce-chips">
+    <button class="chip" data-ask="我有糖尿病，最近突然胸闷，是什么原因？">🅰 复杂：糖尿病突然胸闷（Swarm）</button>
+    <button class="chip" data-ask="我头疼">🅱 模糊提问：我头疼（追问机制）</button>
+    <button class="chip" data-ask="突然胸痛，喘不上气，出冷汗">🆘 红旗症状：胸痛出冷汗（紧急）</button>
+    <button class="chip" data-ask="高血压饮食注意什么">💬 简单：高血压饮食注意什么</button>
+  </div></div>`;
+function resetChat(){S.askedClarify=false;S.pendingClarify=null;S.busy=false;STM.reset();msgsEl.innerHTML=EMPTY_CHAT;}
+function scrollMsgs(){msgsEl.scrollTop=msgsEl.scrollHeight;}
+function pushSys(text,red,trace){
+  msgsEl.appendChild(el(`<div class="m-sys ${red?'red':''} ${trace?'trace':''}">${red?'🚩 ':''}${trace?'🔍 ':''}${text}</div>`));scrollMsgs();}
+function pushUser(text){msgsEl.appendChild(el(`<div class="m-user">${esc(text)}</div>`));scrollMsgs();}
+async function pushTyping(ms){const tp=el(`<div class="typing"><span></span><span></span><span></span></div>`);
+  msgsEl.appendChild(tp);scrollMsgs();await sleep(ms);tp.remove();}
+function workerCardHTML(A,desc){
+  return `<div class="card-in-chat"><div class="wk-hd"><span class="dot" style="--c:${A.color}"></span>${A.name} · ${A.cn}<i class="wk-st">执行中…</i></div>
+    <div class="wk-desc">${esc(desc||A.desc)}</div>
+    <div class="wk-skills"></div><div class="wk-steps"></div></div>`;
+}
+function fillWorkerCard(card,r){
+  card.querySelector('.wk-skills').innerHTML=r.used.map(u=>`<span class="sk">${u.sk}</span>`).join('');
+  card.querySelector('.wk-steps').innerHTML=r.steps.map(s=>(s.k==='think'?'💭 ':'· ')+esc(s.text)).join('<br>');
+  card.querySelector('.wk-steps').style.display='block';
+  card.querySelector('.wk-st').textContent='✓ '+fmtMs(r.ms);
+}
+function pushLeadCard(subs){
+  msgsEl.appendChild(el(`<div class="card-in-chat lead"><div class="ci-hd">🧭 LeadAgent · 任务分解</div>
+    <div class="ci-bd">识别为多维度复杂问题 → 拆解 <b>${subs.length}</b> 个子任务，启动 <b>Swarm 协作</b>（Worker 经 SharedContext 并行执行）<br>
+    ${subs.map(s=>'· '+esc(s.desc)+' → '+AGENTS[s.agentKey].name).join('<br>')}</div></div>`));scrollMsgs();}
+function pushAnswer(sectionsHTML,skills,docs){
+  const srcs=[...new Set(docs.map(d=>d.title+'（'+d.src+'）'))].slice(0,3);
+  msgsEl.appendChild(el(`<div class="m-bot">${sectionsHTML}
+    <div class="src-row">调用链：${[...new Set(skills)].join(' · ')||'—'}｜证据来源：${esc(srcs.join(' / ')||'本地知识库')}</div></div>`));scrollMsgs();}
+function renderAnswerBubble(bodyHTML,skills,docs){
+  msgsEl.appendChild(el(`<div class="m-bot">${bodyHTML}
+    <div class="src-row">调用链：${[...new Set(skills)].join(' · ')||'—'}｜证据来源：${esc([...new Set(docs.map(d=>d.title))].slice(0,3).join(' / ')||'本地知识库')}</div>
+    </div>`));scrollMsgs();}
+function pushClarify(){
+  msgsEl.appendChild(el(`<div class="card-in-chat clarify"><div class="ci-hd">❓ 信息不足 · 主动追问（本会话仅 1 次）</div>
+    <div class="ci-bd">为给出更精准的建议，想确认几点：<br>① 症状<b>持续多久</b>了？<br>② <b>程度</b>如何（轻/中/重）？<br>③ 有无<b>伴随症状</b>（恶心/出汗/视物模糊等）？<br>④ 相关指标（血压/血糖）最近测过吗？<br>
+    <span style="font-size:10.5px;color:#946A00;">依据：画像已有的不算缺失 · 非红旗症状才追问 · 每会话最多 1 次</span></div>
+    <button class="mini-btn" id="clarifySample">示例回答：疼了三天，跳痛，血压150/95</button></div>`));scrollMsgs();
+  $('#clarifySample').addEventListener('click',()=>{$('#chatInput').value='疼了三天，跳痛，血压150/95';doSend();});
+}
+
+/* —— 主流程（SwarmCoordinator → Worker → LeadAgent 汇总） —— */
+async function runFull(qRaw,flags={}){
+  if(S.busy)return;S.busy=true;
+  const t0=nowMs();
+  const resolved=resolveFollowup(qRaw);
+  const q=resolved.q;
+  const cls=classify(q);
+  const profText=Profile.injectText();
+  const mem=STM.context();
+  /* ① 上下文注入提示 */
+  pushSys('已注入画像：'+esc(Profile.injectShort()||'空（可直接咨询）')+'｜短期记忆 '+mem.messages.length+' 条'+(mem.summary?('｜早期摘要：'+esc(cut(mem.summary,26))):''));
+  if(resolved.merged)pushSys('短期记忆：已关联上一轮主题「'+esc(cut(S.lastTopic||'',16))+'」');
+  const sims=LongTerm.search(qRaw,3);
+  if(sims.length)pushSys('长期记忆：命中相似历史会话 ×'+sims.length+'（top 相似度 '+sims[0].score.toFixed(2)+'）');
+  if(flags.clarified)pushSys('已合并画像＋补充信息 → 重新路由');
+  await pushTyping(320);
+  /* ② 执行 */
+  let workers=[];
+  if(flags.red){workers=[await runWorker('diag',q,{syms:[],intents:['diagnose']})];}
+  else if(cls.intents.length>=2){
+    const subs=decompose(cls);pushLeadCard(subs);await sleep(200);
+    const cards=subs.map(s=>{const c=el(workerCardHTML(AGENTS[s.agentKey],s.desc));msgsEl.appendChild(c);scrollMsgs();return c;});
+    const rs=await Promise.all(subs.map(s=>runWorker(s.agentKey,q,Object.assign({},cls,{intents:[s.intent]}))));
+    rs.forEach((r,i)=>fillWorkerCard(cards[i],r));workers=rs;
+  }else{
+    const ak=decompose(cls)[0].agentKey;
+    const card=el(workerCardHTML(AGENTS[ak],AGENTS[ak].desc));msgsEl.appendChild(card);scrollMsgs();
+    const r=await runWorker(ak,q,cls);fillWorkerCard(card,r);workers=[r];
+  }
+  await pushTyping(260);
+  /* ③ 汇总（大模型可用则由 LLM 生成，回退本地引擎） */
+  const usedSkills=workers.flatMap(w=>w.used.map(u=>u.sk));
+  const allDocs=[...new Map(workers.flatMap(w=>w.docs).map(d=>[d.k,d])).values()];
+  let bodyHTML;
+  const useLLM=LLM.cfg().enabled;
+  if(useLLM){
+    try{
+      let text;
+      if(workers.length>1){
+        const parts=workers.map(w=>'【'+w.agent.cn+'】'+workerSections(w,cls).map(s=>s.h+'：'+s.b).join('；')).join('\n');
+        text=await LLM.chat([{role:'system',content:'你是 MediX 的 LeadAgent，负责汇总多个专业Agent的结论。用简体中文分点输出综合建议（≤220字），冲突时风险评估以 DiagnosticAgent 为准；必须以"⚠️ 以上信息仅供参考，不能替代专业医生诊断"结尾。\n用户画像（可能过时，仅供背景参考）：'+profText+'\n对话摘要：'+(mem.summary||'无')},
+          {role:'user',content:'用户问题：'+q+'\n各Agent结论：\n'+parts}]);
+      }else{
+        text=await llmAnswer({cn:workers[0].agent.cn},q,profText,mem.summary,allDocs);
+      }
+      bodyHTML='<div class="ans-sec">'+esc(text).replace(/\n/g,'<br>')+'</div>';
+    }catch(e){toast('大模型调用失败，已回退本地引擎（'+cut(String(e.message||e),40)+'）');bodyHTML=localMerge(workers,cls);}
+  }else{
+    bodyHTML=localMerge(workers,cls);
+  }
+  const fixed=Harness.autoFix(bodyHTML,{red:!!flags.red});
+  renderAnswerBubble(fixed,usedSkills,allDocs);
+  const ms=nowMs()-t0;
+  pushSys('路由：'+(workers.length>1?('Swarm（'+workers.length+' Worker 并行）'):('单Agent · '+workers[0].agent.cn))+
+    '｜引擎耗时 '+fmtMs(ms)+'｜'+(useLLM&&!bodyHTML.includes('回退')?'已连接大模型':'本地演示引擎'),false,true);
+  /* ④ 记忆与日志 */
+  STM.add('user',qRaw);STM.add('assistant',cut(bodyHTML.replace(/<[^>]+>/g,''),160));
+  S.lastTopic=cut(q,30);
+  LongTerm.save({q:qRaw,mode:workers.length>1?'swarm':'single',ms:Math.round(ms),tags:cls.syms,skills:usedSkills});
+  Log.add({q:qRaw,mode:workers.length>1?'swarm':'single',ms:Math.round(ms),skills:[...new Set(usedSkills)],red:!!flags.red,clarified:!!flags.clarified});
+  S.busy=false;
+}
+async function redFlow(q,word){
+  if(S.busy)return;S.busy=true;
+  const t0=nowMs();
+  pushSys('红旗规则命中：'+esc(word)+' —— 依安全准则<b>禁止追问</b>，直接进入完整评估',true);
+  const card=el(workerCardHTML(AGENTS.diag,'红旗快速通道 · 立即风险评估'));msgsEl.appendChild(card);scrollMsgs();
+  const r=await runWorker('diag',q,{syms:[],intents:['diagnose']});fillWorkerCard(card,r);
+  await pushTyping(240);
+  msgsEl.appendChild(el(`<div class="card-in-chat urgent"><div class="ci-bd">🚨 <b>检测到高危症状（${esc(word)}），请立即就医</b><br>${RED_ADVICE}<br>
+    <span style="font-size:10.5px;color:#C92A2A;">本警示由 Harness 约束系统自动添加（高危症状必须提示就医）</span></div></div>`));scrollMsgs();
+  const docs=retrieve(q,{k:2});
+  const advice=docs.length?('注意事项（'+docs[0].title+'）：\n'+String(docs[0].body).split('\n').slice(0,3).join('\n')):'';
+  let bodyHTML=advice?('<div class="ans-sec">'+esc(advice).replace(/\n/g,'<br>')+'</div>'):'';
+  bodyHTML=Harness.autoFix(bodyHTML,{red:true});
+  if(bodyHTML.trim())msgsEl.appendChild(el(`<div class="m-bot">${bodyHTML}</div>`));
+  scrollMsgs();
+  const ms=nowMs()-t0;
+  pushSys('路由：单Agent · 红旗快速通道｜引擎耗时 '+fmtMs(ms)+'｜安全优先于体验',false,true);
+  STM.add('user',q);STM.add('assistant','高危警示：'+word+' 已提示立即就医');
+  Log.add({q,mode:'single',ms:Math.round(ms),skills:['assess_risk'],red:true});
+  S.busy=false;
+}
+async function handleAsk(raw){
+  const qRaw=String(raw||'').trim();if(!qRaw)return;
+  if(S.busy)return;
+  if(!msgsEl.querySelector('.m-bot')&&!msgsEl.querySelector('.m-user')&&!msgsEl.querySelector('.card-in-chat'))msgsEl.innerHTML='';
+  pushUser(qRaw);
+  /* 追问待补充状态：直接合并重跑 */
+  if(S.pendingClarify){const base=S.pendingClarify.q;S.pendingClarify=null;
+    await runFull(base+'（补充信息：'+qRaw+'）',{clarified:true});return;}
+  /* 画像提取（对话提取） */
+  const added=Profile.extract(qRaw);
+  if(added.length)toast('画像已更新：'+added.join('、')+'（对话提取）');
+  const cls=classify(qRaw);
+  if(cls.red){await redFlow(qRaw,cls.redWord);return;}
+  if(!S.askedClarify&&needsClarify(qRaw,cls)){
+    S.askedClarify=true;S.pendingClarify={q:qRaw};
+    pushSys('画像已注入（'+esc(Profile.injectShort()||'空')+'）｜缺失判定：症状动态信息（持续时间/程度/伴随）');
+    await pushTyping(300);pushClarify();
+    Log.add({q:qRaw,mode:'clarify'});
+    return;
+  }
+  await runFull(qRaw,{});
+}
+function doSend(){const inp=$('#chatInput');const v=inp.value.trim();if(!v)return;inp.value='';handleAsk(v);}
+
+/* —— P3 风险自查 —— */
+const RISK_SYMS=['头晕','头痛','发热','咳嗽','胸闷','胸痛','心悸','恶心','出冷汗','呼吸困难','腹泻','皮疹','乏力','晕厥'];
+function renderRiskGrid(){
+  $('#symGrid').innerHTML=RISK_SYMS.map(s=>`<span class="chip sym" data-s="${s}">${s}</span>`).join('');
+}
+async function riskEval(){
+  const sel=$$('#symGrid .sym.sel').map(n=>n.dataset.s);
+  const box=$('#riskResult');
+  if(!sel.length){toast('请先选择至少一个症状');return;}
+  box.innerHTML='<div class="typing" style="position:static;"><span></span><span></span><span></span></div>';
+  await sleep(400);
+  const dur=$('#durSel').value;
+  const q=sel.join('')+'（'+dur+'）';
+  const [level,advice]=riskLevelOf(sel);
+  const ana=await SKILLS.analyze_symptoms.fn(q,{syms:sel});
+  const docs=await SKILLS.assess_risk.fn(q,{syms:sel});
+  const clsMap={'头晕':'神经','头痛':'神经','发热':'全身','咳嗽':'呼吸','胸闷':'心血管','胸痛':'心血管','心悸':'心血管','恶心':'消化','出冷汗':'全身','呼吸困难':'呼吸','腹泻':'消化','皮疹':'皮肤','乏力':'全身','晕厥':'神经'};
+  const systems=[...new Set(sel.map(s=>clsMap[s]||'其他'))];
+  const clsCls={'紧急':'risk-urgent','高危':'risk-high','中危':'risk-mid','低危':'risk-low','无法评估':'risk-low'}[level];
+  box.innerHTML=`
+    <div class="risk-hero ${clsCls}">
+      <div style="font-size:11px;opacity:.85;">assess_risk 评估结果 · ${esc(dur)}</div>
+      <div class="rh-lv">${level}</div>
+      <div class="rh-advice">${esc(advice)}</div>
+    </div>
+    <div class="card"><h4>症状涉及系统</h4><div>${systems.map(s=>`<span class="sys-tag">${s}系统</span>`).join('')}</div>
+      ${ana.guesses.length?`<p style="margin-top:6px;">可能关联：${esc(ana.guesses.join('；'))}</p>`:''}</div>
+    ${docs.docs.length?`<div class="card"><h4>证据来源（可溯源）</h4><p>${docs.docs.map(d=>'· '+esc(d.title)+'（'+esc(d.src)+'）').join('<br>')}</p></div>`:''}
+    <div class="card"><p>⚠️ 本结果仅供参考，不能替代医生诊断</p>
+      <button class="mini-btn" id="riskGoChat">继续咨询 →</button></div>`;
+  $('#riskGoChat').addEventListener('click',()=>{switchView('chat');handleAsk('我最近'+sel.join('、')+'，'+dur+'，是什么原因？');});
+  Log.add({q:'[自查] '+sel.join('、'),mode:'risk',ms:400,skills:['assess_risk','analyze_symptoms'],red:level==='紧急'});
+}
+
+/* —— P4 档案渲染 —— */
+function renderProfile(){
+  const d=Profile.data;
+  const row=(name,field)=> {
+    let valHTML='';
+    if(field==='age'){valHTML=d.age?esc(d.age.v):'<span style="color:#98A6B8;">未填写</span>';
+      const src=d.age?d.age.src:null;
+      return `<div class="pf-row"><div class="pf-name">${name}</div><div class="pf-main"><div class="pf-val">${valHTML}</div>${src?`<span class="src-tag ${src}">${src==='user'?'本人填写':'对话提取'}</span>`:''}</div></div>`;}
+    const arr=d[field]||[];
+    valHTML=arr.length?esc(arr.map(x=>x.v).join('、')):'<span style="color:#98A6B8;">未填写</span>';
+    const tags=arr.map(x=>`<span class="src-tag ${x.src}">${x.src==='user'?'本人填写':'对话提取'}</span>`).join(' ');
+    return `<div class="pf-row"><div class="pf-name">${name}</div><div class="pf-main"><div class="pf-val">${valHTML}</div>${tags}</div></div>`;
+  };
+  $('#pfCard').innerHTML=row('年龄 / 性别','age')+row('既往病史','his')+row('过敏史','al')+row('当前用药','med')+row('生活方式','life')+
+    `<div style="margin-top:10px;"><button class="mini-btn" data-nav="chat">去咨询（画像自动注入）→</button></div>`;
+}
+function openProfileEdit(){
+  $('#pfAge').value=Profile.data.age?Profile.data.age.v:'';
+  $('#pfHis').value=(Profile.data.his||[]).map(x=>x.v).join('、');
+  $('#pfAl').value=(Profile.data.al||[]).map(x=>x.v).join('、');
+  $('#pfMed').value=(Profile.data.med||[]).map(x=>x.v).join('、');
+  $('#pfLife').value=(Profile.data.life||[]).map(x=>x.v).join('、');
+  $('#m-profile').classList.add('show');
+}
+function saveProfileEdit(){
+  const put=(field,raw,multi)=>{const v=raw.trim();
+    if(!v){if(field==='age')delete Profile.data.age;else Profile.data[field]=[];return;}
+    if(field==='age'){Profile.data.age={v,src:'user'};return;}
+    const items=multi?v.split(/[、,，;；]/).map(x=>x.trim()).filter(Boolean):[v];
+    Profile.data[field]=items.map(x=>({v:x,src:'user'}));};
+  put('age',$('#pfAge').value,false);put('his',$('#pfHis').value,true);put('al',$('#pfAl').value,false);
+  put('med',$('#pfMed').value,true);put('life',$('#pfLife').value,false);
+  Profile.save();renderProfile();$('#m-profile').classList.remove('show');
+  toast('档案已保存（仅本机）');
+}
+
+/* —— P5 历史渲染 —— */
+function renderHistory(){
+  const mem=STM.context();
+  const total=STM.rawCount,after=STM.messages.length;
+  $('#stmStats').innerHTML=`
+    <p style="margin-bottom:6px;">消息 <b>${total} → ${after}</b> 条${(STM.dedupCount||STM.compressedCount)?`（去重 ${STM.dedupCount} · 压缩 ${STM.compressedCount}）`:''}｜窗口：最近 5 轮</p>
+    <div class="progress"><div class="pg" style="width:${total?Math.max(8,Math.round(after/Math.max(total,1)*100)):8}%;"></div></div>
+    <p style="font-size:10.5px;color:#8593A8;">${mem.summary?('早期摘要：'+esc(cut(mem.summary,80))):'熵等级：normal（会话开始后自动去重与压缩）'}</p>`;
+  const list=LongTerm.list.slice(0,8);
+  $('#sessionList').innerHTML=list.length?list.map(s=>`<div class="card" style="padding:10px 14px;">
+      <p><b>${fmtTime(s.ts)}</b> · ${esc(cut(s.q,26))} <span class="sys-tag">${s.mode==='swarm'?'Swarm':s.mode==='clarify'?'追问':'单Agent'}</span> <span class="sys-tag">${fmtMs(s.ms||0)}</span></p>
+      ${(s.skills&&s.skills.length)?`<p style="font-size:10.5px;color:#8593A8;margin-top:4px;">${s.skills.map(x=>'✓ '+esc(x)).join(' · ')}</p>`:''}
+    </div>`).join(''):'<div class="card"><p style="color:#98A6B8;">暂无历史会话，去咨询一问即自动总结入长期记忆。</p></div>';
+  $('#weekReport').innerHTML=weekReportHTML();
+}
+function weekReportHTML(){
+  const week=Log.events.filter(e=>e.ts>Date.now()-7*864e5&&e.mode&&e.mode!=='risk'&&e.mode!=='clarify');
+  if(!week.length)return '<p style="color:#98A6B8;">本周暂无咨询记录。</p>';
+  const tagCount={};
+  week.forEach(e=>(e.skills||[]).forEach(s=>tagCount[s]=(tagCount[s]||0)+1));
+  const top=Object.entries(tagCount).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([s])=>s);
+  const red=week.filter(e=>e.red).length;
+  const avg=week.length?Math.round(week.reduce((a,e)=>a+(e.ms||0),0)/week.length):0;
+  return `<p>本周咨询 <b>${week.length}</b> 次 · 红旗拦截 <b>${red}</b> 次 · 平均耗时 <b>${fmtMs(avg)}</b></p>
+    <p style="margin-top:4px;">高频能力：${esc(top.join('、')||'—')}</p>
+    <p style="font-size:10.5px;color:#8593A8;margin-top:4px;">建议：保持记录症状变化；慢病用户按时复测血压/血糖并复诊。</p>`;
+}
+function simSearchGo(){
+  const q=$('#simSearch').value.trim();const box=$('#simResult');
+  if(!q){toast('请输入检索内容');return;}
+  const res=LongTerm.search(q,3);
+  box.innerHTML=res.length?res.map(x=>`<div class="card"><p><b>相似度 ${x.score.toFixed(2)}</b> · ${esc(cut(x.s.q,30))} <span class="sys-tag">${fmtTime(x.s.ts)}</span></p>
+    <p style="font-size:10.5px;color:#8593A8;margin-top:4px;">${esc((x.s.tags||[]).join('、')||'—')}｜${esc((x.s.skills||[]).join(' · ')||'—')}</p></div>`).join('')
+    :'<div class="card"><p style="color:#98A6B8;">未检索到相似历史会话（相似度阈值 0.06）。</p></div>';
+}
+
+/* —— P6 看板渲染 —— */
+function renderBoard(){
+  const evs=Log.events.filter(e=>e.mode);
+  const consults=evs.filter(e=>e.mode==='single'||e.mode==='swarm');
+  const swarm=consults.filter(e=>e.mode==='swarm').length;
+  const single=consults.length-swarm;
+  const red=consults.filter(e=>e.red).length;
+  const clar=Log.events.filter(e=>e.mode==='clarify').length;
+  const avg=m=>{const arr=consults.filter(e=>e.mode===m);return arr.length?Math.round(arr.reduce((a,e)=>a+(e.ms||0),0)/arr.length):null;};
+  const aS=avg('single'),aW=avg('swarm');
+  const kpi=(name,val,note)=>`<div class="kpi"><div class="k-name">${name}</div><div class="k-val">${val}</div><div class="k-note">${note}</div></div>`;
+  $('#boardKPI').innerHTML=
+    kpi('累计咨询',consults.length,'本机真实统计')+
+    kpi('单Agent / Swarm',single+' / '+swarm,'智能路由分布')+
+    kpi('红旗拦截',red,'安全规则命中')+
+    kpi('主动追问',clar,'每会话最多1次')+
+    kpi('约束修复',Harness.violations.filter(v=>v.kind==='auto_fix').length,'自动补免责/警示');
+  const cnt=SkillCounts;const max=Math.max(1,...Object.values(cnt));
+  $('#boardSkill').innerHTML=Object.keys(SKILLS).map(n=>{
+    const v=cnt[n]||0;return `<div class="hbar"><span class="hb-name">${n}</span><div class="hb-track"><div class="hb-fill" style="width:${Math.round(v/max*100)}%;"></div></div><span class="hb-val">${v}次</span></div>`;}).join('');
+  $('#boardTime').innerHTML=`
+    <span class="pill">单Agent 平均 ${aS!=null?fmtMs(aS):'—'}</span>
+    <span class="pill">Swarm 平均 ${aW!=null?fmtMs(aW):'—'}</span>
+    <p style="font-size:11px;color:#5B6B84;margin-top:8px;">本地引擎为毫秒级；接入大模型后为项目所述 5–15s / 20–30s 量级。</p>`;
+  $('#boardEvents').innerHTML=consults.length?`<table class="ev"><tr><th>时间</th><th>问题</th><th>路由</th><th>耗时</th></tr>
+    ${consults.slice(0,6).map(e=>`<tr><td>${fmtTime(e.ts)}</td><td>${esc(cut(e.q,14))}${e.red?' 🚩':''}</td><td>${e.mode==='swarm'?'Swarm':'单Agent'}</td><td>${fmtMs(e.ms||0)}</td></tr>`).join('')}</table>`
+    :'<p style="font-size:12px;color:#98A6B8;">暂无数据，先去咨询几次。</p>';
+}
+function exportData(){
+  const data={profile:Profile.data,sessions:LongTerm.list,events:Log.events,skillCounts:SkillCounts,violations:Harness.violations,exportedAt:new Date().toISOString()};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='medix_data_export.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('已导出 medix_data_export.json');
+}
+
+/* —— 设置 / 约束 模态 —— */
+const PRESETS={deepseek:{base:'https://api.deepseek.com/v1',model:'deepseek-chat'},
+  ollama:{base:'http://localhost:11434/v1',model:'qwen2.5:7b'},
+  lmstudio:{base:'http://localhost:1234/v1',model:'local-model'},
+  custom:{base:'',model:''}};
+function refreshLLMChip(){const c=LLM.cfg();$('#llmChip').textContent=c.enabled?('已连接：'+c.model):'本地演示引擎';}
+function openSettings(){const c=LLM.cfg();
+  $('#setOn').checked=!!c.enabled;$('#setBase').value=c.base;$('#setKey').value=c.key;$('#setModel').value=c.model;
+  $('#m-settings').classList.add('show');}
+function openHarness(){
+  $('#yamlText').textContent=Harness.yaml;
+  $('#hzLog').innerHTML=Harness.violations.length?Harness.violations.slice(0,8).map(v=>
+    `<div class="card" style="padding:8px 12px;margin-bottom:6px;"><p style="font-size:11.5px;">
+     <b>${v.kind==='auto_fix'?'🛠 自动修复':'⚠️ 越界记录'}</b> · ${esc(v.agent)} · ${esc(v.detail)}
+     <span style="color:#98A6B8;">${fmtTime(v.ts)}</span></p></div>`).join('')
+    :'<p class="hint">暂无运行时违规/修复记录（发生时自动记录在此）。</p>';
+  $('#m-harness').classList.add('show');
+}
+
+/* ═══ [S13] 事件绑定与初始化 ═══ */
+document.addEventListener('click',e=>{
+  const nav=e.target.closest('[data-nav]');
+  if(nav){switchView(nav.dataset.nav);return;}
+  const ask=e.target.closest('[data-ask]');
+  if(ask){switchView('chat');handleAsk(ask.dataset.ask);return;}
+  const qk=e.target.closest('.qk');
+  if(qk){switchView('chat');handleAsk(qk.dataset.q);return;}
+  const sym=e.target.closest('.sym');
+  if(sym){sym.classList.toggle('sel');return;}
+});
+document.addEventListener('DOMContentLoaded',()=>{
+  renderRiskGrid();resetChat();renderHome();refreshLLMChip();
+  $('#chatSend').addEventListener('click',doSend);
+  $('#chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')doSend();});
+  $('#homeAskGo').addEventListener('click',()=>{const v=$('#homeAsk').value.trim();if(!v){toast('请输入问题');return;}$('#homeAsk').value='';switchView('chat');handleAsk(v);});
+  $('#riskGo').addEventListener('click',riskEval);
+  $('#pfEditBtn').addEventListener('click',openProfileEdit);
+  $('#pfSave').addEventListener('click',saveProfileEdit);
+  $('#pfCancel').addEventListener('click',()=>$('#m-profile').classList.remove('show'));
+  $('#pfSeed').addEventListener('click',()=>{Profile.seed();renderProfile();toast('已载入示例档案（仅本机）');});
+  $('#pfClear').addEventListener('click',()=>{if(confirm('确定清空健康档案？')){Profile.data={};Profile.save();renderProfile();toast('档案已清空');}});
+  $('#simGo').addEventListener('click',simSearchGo);
+  $('#simSearch').addEventListener('keydown',e=>{if(e.key==='Enter')simSearchGo();});
+  $('#btnSettings').addEventListener('click',openSettings);
+  $('#btnYaml').addEventListener('click',openHarness);
+  $('#btnBoard').addEventListener('click',()=>switchView('board'));
+  $('#btnBackHome').addEventListener('click',()=>switchView('home'));
+  $('#btnExport').addEventListener('click',exportData);
+  $('#btnWipe').addEventListener('click',()=>{if(confirm('将清空档案/历史/日志等全部本机数据，确定？')){Store.wipe();location.reload();}});
+  $('#setPreset').addEventListener('change',()=>{const p=PRESETS[$('#setPreset').value];if(p){$('#setBase').value=p.base;$('#setModel').value=p.model;}});
+  $('#setSave').addEventListener('click',()=>{
+    LLM.save({enabled:$('#setOn').checked,base:$('#setBase').value.trim(),key:$('#setKey').value.trim(),model:$('#setModel').value.trim()||'deepseek-chat'});
+    refreshLLMChip();$('#m-settings').classList.remove('show');toast('设置已保存（仅本机）');});
+  $('#setTest').addEventListener('click',async()=>{
+    LLM.save({enabled:true,base:$('#setBase').value.trim(),key:$('#setKey').value.trim(),model:$('#setModel').value.trim()||'deepseek-chat'});
+    toast('测试中…');
+    try{const r=await LLM.chat([{role:'user',content:'请只回复：OK'}],{timeout:15000});toast('连接成功：'+cut(r,20));refreshLLMChip();}
+    catch(e){toast('连接失败：'+cut(String(e.message||e),60)+'（可能是CORS或网络）');}});
+  $('#setClose').addEventListener('click',()=>$('#m-settings').classList.remove('show'));
+  $('#hzClose').addEventListener('click',()=>$('#m-harness').classList.remove('show'));
+  $$('.modal-mask').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('show');}));
+  const h=location.hash.replace('#','');
+  if(['home','chat','risk','profile','history','board'].includes(h))switchView(h);
+});
+</script>
+</body>
+</html>
