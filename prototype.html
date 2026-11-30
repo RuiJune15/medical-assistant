@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MediX 医疗助手 · 可点击原型 V1.0</title>
+<!--
+  ══════════════════════════════════════════════════════════════════
+  MediX 多智能体医疗助手 · 可点击原型画布（Axure 风格）
+  ──────────────────────────────────────────────────────────────────
+  使用：双击本文件用浏览器打开即可。无需联网、无外部依赖。
+
+  结构地图（按 Ctrl+F 搜索下列注释可快速定位修改点）：
+    [CSS-1] 全局主题变量（改配色/圆角在这里）
+    [CSS-2] 画布总览样式
+    [CSS-3] 手机原型通用样式
+    [CSS-4] 对话页样式
+    [CSS-5] 看板（桌面端）样式
+    [JS-1] 页面注册表 PAGES（新增页面先改这里）
+    [JS-2] 画布连线 ARROWS
+    [JS-3] 对话演示剧本 SCENARIOS（改台词在这里）
+    [JS-4] 其余页面交互（风险自查/档案/通用跳转）
+
+  页面清单：P0 画布总览 / P1 首页 / P2 咨询对话 / P3 症状风险自查
+            P4 健康档案 / P5 历史与报告 / P6 运营看板（桌面端）
+  ══════════════════════════════════════════════════════════════════
+-->
+<style>
+/* ═══ [CSS-1] 全局主题变量：改主题色在这里 ═══ */
+:root{
+  --brand:#0E7490;        /* 主品牌色（青蓝） */
+  --brand-deep:#155E75;
+  --blue:#2563EB;         /* 交互/链接 */
+  --ink:#1F2933;          /* 主文字 */
+  --sub:#68758A;          /* 次级文字 */
+  --line:#E3E8EF;         /* 分隔线 */
+  --bg:#EDF1F6;           /* 画布背景 */
+  --card:#FFFFFF;
+  --low:#2F9E44; --mid:#F59F00; --high:#E8590C; --urgent:#E03131;
+  --ag-consult:#1971C2; --ag-diag:#E8590C; --ag-research:#7048E8; --ag-lead:#0B7285;
+  --r-lg:16px; --r-md:12px; --r-sm:8px;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{height:100%;}
+body{font-family:-apple-system,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+     color:var(--ink); background:var(--bg); overflow:hidden;}
+button{font-family:inherit; cursor:pointer; border:none; background:none;}
+::-webkit-scrollbar{width:8px;height:8px;}
+::-webkit-scrollbar-thumb{background:#C7CFDA;border-radius:4px;}
+
+/* ═══ 顶部工具栏 ═══ */
+#toolbar{height:52px; background:#10243A; color:#EAF2F8; display:flex; align-items:center;
+         gap:14px; padding:0 16px; flex:none; z-index:50;}
+#toolbar .logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#15AABF,#2563EB);
+               display:flex;align-items:center;justify-content:center;font-size:15px;}
+#toolbar .brand{font-weight:700;font-size:14px;letter-spacing:.5px;}
+#toolbar .brand small{display:block;font-weight:400;font-size:10px;color:#8FB2CB;letter-spacing:1px;}
+#toolbar .crumb{margin-left:12px;font-size:13px;color:#BFDDF0;background:#1B3A57;
+                padding:5px 12px;border-radius:99px;min-width:210px;text-align:center;}
+.tb-btn{color:#D7E8F4;font-size:12px;padding:6px 12px;border-radius:8px;background:#1B3A57;transition:.15s;}
+.tb-btn:hover{background:#25507a;}
+.tb-btn.on{background:var(--brand);color:#fff;font-weight:600;}
+#toolbar .right{margin-left:auto;display:flex;gap:8px;align-items:center;}
+#toolbar .ver{font-size:11px;color:#7E9EB8;}
+
+/* ═══ 主体布局 ═══ */
+#layout{display:flex; height:calc(100% - 52px);}
+#sitemap{width:212px; flex:none; background:#fff; border-right:1px solid var(--line);
+         display:flex; flex-direction:column;}
+#sitemap .st-hd{padding:14px 14px 8px;font-size:11px;color:var(--sub);letter-spacing:2px;}
+.sm-item{display:flex;align-items:center;gap:9px;padding:9px 14px;font-size:13px;color:#33445C;
+         cursor:pointer;border-left:3px solid transparent;transition:.12s;}
+.sm-item:hover{background:#F3F7FB;}
+.sm-item.active{background:#E8F4F8;border-left-color:var(--brand);color:var(--brand-deep);font-weight:600;}
+.sm-item .no{font-size:10px;color:#fff;background:#9AA9BC;border-radius:5px;padding:1px 5px;min-width:24px;text-align:center;}
+.sm-item.active .no{background:var(--brand);}
+#sitemap .st-ft{margin-top:auto;padding:12px 14px;font-size:11px;color:#8593A8;line-height:1.7;
+                border-top:1px dashed var(--line);}
+#sitemap .st-ft b{color:var(--brand);}
+
+#stage{flex:1; position:relative; overflow:auto;}
+
+/* ═══ [CSS-2] 画布总览（P0） ═══ */
+#view-canvas{display:none;}
+#view-canvas.show{display:block;}
+.canvas-area{position:relative; width:1560px; height:980px; margin:24px auto;   /* margin:auto = 画布在页面中水平居中 */
+  background-image:radial-gradient(circle,#D3DAE4 1px,transparent 1px); background-size:22px 22px;}
+.titleblock{position:absolute; left:40px; top:18px; width:500px; background:#fff;
+  border:1px solid var(--line); border-left:4px solid var(--brand); border-radius:10px; padding:12px 16px;}
+.titleblock h1{font-size:16px;margin-bottom:6px;}
+.titleblock p{font-size:12px;color:var(--sub);line-height:1.8;}
+.legend{position:absolute; left:920px; top:480px; width:300px; background:#fff;
+  border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:12px; color:#33445C;}
+.legend div{display:flex;align-items:center;gap:8px;margin:5px 0;}
+.lg-line{width:26px;height:0;border-top:2px solid var(--blue);position:relative;}
+.lg-line.dash{border-top-style:dashed;border-top-color:#8A9AAd;border-top-color:#8A9AAD;}
+.lg-line.red{border-top-color:var(--urgent);}
+.mini{position:absolute; cursor:pointer; text-align:center;}
+.mini:hover .mini-label{color:var(--blue);text-decoration:underline;}
+.mini-inner{pointer-events:none; background:#fff; border:1px solid #C9D3E0; border-radius:6px;
+            overflow:hidden; box-shadow:3px 4px 10px rgba(30,50,80,.12);}
+.mini-label{font-size:11px;color:#5B6B84;margin-top:5px;}
+.mini-label b{color:#33445C;}
+#arrows{position:absolute; left:0; top:0; pointer-events:none;}
+#arrows text{font-size:11px; paint-order:stroke; stroke:#EDF1F6; stroke-width:4px;}
+
+/* ═══ [CSS-3] 手机原型通用 ═══ */
+#view-page{display:none;}
+#view-page.show{display:block;}
+.page-host{display:flex; justify-content:center; align-items:flex-start; gap:40px; padding:34px 30px 60px;}
+.artboard{display:none; position:relative; background:#0E1726; border-radius:26px; padding:8px;
+          box-shadow:0 14px 34px rgba(20,35,60,.25);}
+.artboard.active{display:block;}
+.artboard .ab-cap{color:#9FB4CC;font-size:12px;text-align:center;padding:8px 0 2px;}
+.device{background:#fff; border-radius:20px; overflow:hidden;}
+.statusbar{height:28px; background:var(--brand-deep); color:#fff; display:flex; align-items:center;
+           justify-content:space-between; padding:0 14px; font-size:11px;}
+.statusbar .sb-ic{letter-spacing:2px;font-size:10px;}
+.screen{height:780px; width:390px; background:#F6F8FB; overflow-y:auto; overflow-x:hidden; position:relative;}
+.screen.noscroll{overflow:hidden; display:flex; flex-direction:column;}
+
+/* 页面头部（App 内） */
+.app-hd{background:linear-gradient(135deg,var(--brand-deep),var(--brand)); color:#fff;
+        padding:14px 16px 14px;}
+.app-hd .ah-row{display:flex;align-items:center;gap:10px;}
+.app-hd h2{font-size:17px;}
+.app-hd .ah-sub{font-size:11px;opacity:.85;margin-top:3px;}
+.app-hd .ah-ico{margin-left:auto;font-size:16px;background:rgba(255,255,255,.18);
+                width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;}
+.app-bd{padding:14px 14px 90px;}
+
+/* 卡片 */
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;margin-bottom:12px;}
+.card h4{font-size:13px;margin-bottom:6px;}
+.card p{font-size:12px;color:#4A5A70;line-height:1.75;}
+.chiprow{display:flex;flex-wrap:wrap;gap:8px;}
+.chip{background:#fff;border:1px solid var(--line);color:#33445C;font-size:12px;
+      padding:7px 12px;border-radius:99px;transition:.15s;}
+.chip:hover{border-color:var(--blue);color:var(--blue);}
+.chip.sel{background:#E7F0FF;border-color:var(--blue);color:var(--blue);font-weight:600;}
+.chip.brand{background:#E6F4F7;border-color:#BFE3EA;color:var(--brand-deep);}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.tile{background:#fff;border:1px solid var(--line);border-radius:var(--r-md);padding:12px;
+      display:flex;flex-direction:column;gap:4px;font-size:12px;color:#33445C;cursor:pointer;transition:.15s;}
+.tile:hover{border-color:var(--brand);box-shadow:0 4px 12px rgba(14,116,144,.12);}
+.tile .t-ico{font-size:20px;}
+.tile b{font-size:13px;}
+.tile small{color:var(--sub);}
+
+/* 底部导航 */
+.bottomnav{position:absolute; left:0; right:0; bottom:0; height:62px; background:#fff;
+           border-top:1px solid var(--line); display:flex; z-index:5;}
+.nav-item{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center;
+          gap:2px; font-size:10px; color:#8B99AD; cursor:pointer;}
+.nav-item .n-ico{font-size:19px;}
+.nav-item.active{color:var(--brand);font-weight:600;}
+
+/* 标注 pin 与热点 */
+.pin{display:none; position:absolute; width:20px; height:20px; border-radius:50%;
+     background:#E03131; color:#fff; font-size:11px; font-weight:700; z-index:30;
+     align-items:center; justify-content:center; box-shadow:0 0 0 3px rgba(224,49,49,.2); cursor:pointer;}
+.pin.sel{background:#0B7285; box-shadow:0 0 0 3px rgba(11,114,133,.25);}
+body.show-anno .pin{display:flex;}
+body.show-hot [data-hot]{outline:2px dashed rgba(37,99,235,.65); outline-offset:1px; cursor:pointer;}
+#anno-pop{position:fixed; right:18px; bottom:18px; width:330px; background:#fff; z-index:60;
+          border:1px solid var(--line); border-left:4px solid #E03131; border-radius:12px;
+          box-shadow:0 10px 30px rgba(20,35,60,.2); display:none;}
+#anno-pop.show{display:block;}
+#anno-pop .ap-hd{display:flex;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);
+                 font-size:13px;font-weight:700;}
+#anno-pop .ap-x{margin-left:auto;color:#98A6B8;font-size:16px;line-height:1;}
+#anno-pop .ap-bd{padding:12px 14px;font-size:12px;color:#42526A;line-height:1.9;}
+#anno-pop .ap-tag{font-size:10px;color:var(--brand);background:#E6F4F7;border-radius:4px;padding:1px 6px;margin-left:8px;}
+
+/* toast */
+#toast{position:fixed; left:50%; bottom:40px; transform:translateX(-50%) translateY(20px);
+       background:#10243A;color:#fff;font-size:13px;padding:9px 18px;border-radius:99px;
+       opacity:0; transition:.25s; z-index:70; pointer-events:none;}
+#toast.show{opacity:1; transform:translateX(-50%) translateY(0);}
+
+/* ═══ [CSS-4] 对话页 ═══ */
+.scn-bar{display:flex; gap:6px; padding:8px 10px; background:#FBFDFE; border-bottom:1px solid var(--line);
+         overflow-x:auto; flex:none;}
+.scn-bar .tag{font-size:10px;color:var(--sub);align-self:center;flex:none;}
+.scn-btn{flex:none; font-size:11px; padding:5px 9px; border-radius:99px; border:1px solid var(--line);
+         color:#44546C; background:#fff;}
+.scn-btn:hover{border-color:var(--blue);color:var(--blue);}
+#msgs{flex:1; overflow-y:auto; padding:12px 12px 8px; display:flex; flex-direction:column; gap:10px;}
+.m-user{align-self:flex-end; max-width:78%; background:var(--blue); color:#fff;
+        padding:9px 13px; border-radius:14px 14px 4px 14px; font-size:13px; line-height:1.6;}
+.m-sys{align-self:center; max-width:92%; font-size:10.5px; color:#64748B; background:#EDF1F6;
+       border-radius:99px; padding:4px 12px; text-align:center; line-height:1.6;}
+.m-sys.red{background:#FDECEC;color:#C92A2A;}
+.m-sys.trace{background:#EAF7F1;color:#0B7285;}
+.m-bot{align-self:flex-start; max-width:88%; background:#fff; border:1px solid var(--line);
+       border-radius:14px 14px 14px 4px; padding:11px 13px; font-size:12.5px; line-height:1.8; color:#2B3A52;}
+.m-bot .ans-sec{margin-bottom:8px;}
+.m-bot .ans-sec b{color:var(--brand-deep);}
+.m-bot .src-row{font-size:10.5px;color:#7C8BA1;background:#F4F7FA;border-radius:8px;padding:6px 9px;margin:8px 0;}
+.m-bot .disc{font-size:10.5px;color:#B45309;background:#FFF7E6;border-radius:8px;padding:6px 9px;}
+.card-in-chat{align-self:flex-start; width:92%; background:#fff; border:1px solid var(--line);
+              border-radius:12px; padding:10px 12px; font-size:12px; box-shadow:0 2px 6px rgba(20,40,70,.05);}
+.card-in-chat .ci-hd{font-weight:700;font-size:12px;margin-bottom:6px;color:#243B53;}
+.card-in-chat .ci-bd{color:#42526A;line-height:1.8;}
+.card-in-chat.lead{border-left:3px solid var(--ag-lead);}
+.card-in-chat.urgent{border-left:3px solid var(--urgent);background:#FFF5F5;}
+.card-in-chat.clarify{border-left:3px solid var(--mid);}
+.wk-hd{display:flex;align-items:center;gap:7px;font-weight:600;font-size:12px;}
+.wk-hd .dot{width:8px;height:8px;border-radius:50%;background:var(--c,#888);flex:none;}
+.wk-st{margin-left:auto;font-size:10px;color:#8A98AC;font-weight:400;font-style:normal;}
+.wk-desc{font-size:11px;color:#68788F;margin:4px 0 6px;}
+.sk{display:inline-block;font-size:10px;background:#F0F4F8;border:1px solid var(--line);
+    border-radius:5px;padding:1px 7px;margin:2px 4px 0 0;color:#4A5F7D;}
+.mini-btn{margin-top:8px;font-size:11px;background:#E7F0FF;color:var(--blue);
+          border-radius:8px;padding:6px 10px;font-weight:600;}
+.typing{align-self:flex-start;background:#fff;border:1px solid var(--line);border-radius:14px;
+        padding:10px 14px;display:flex;gap:4px;}
+.typing span{width:6px;height:6px;border-radius:50%;background:#9DB2CB;animation:tk 1s infinite;}
+.typing span:nth-child(2){animation-delay:.15s;} .typing span:nth-child(3){animation-delay:.3s;}
+@keyframes tk{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+.chat-empty{margin:auto;text-align:center;color:#7C8BA1;padding:30px 20px;}
+.ce-ico{font-size:44px;margin-bottom:10px;}
+.ce-t1{font-size:15px;font-weight:700;color:#33445C;}
+.ce-t2{font-size:11px;margin:6px 0 16px;}
+.ce-chips{display:flex;flex-direction:column;gap:8px;align-items:center;}
+.composer{flex:none; display:flex; gap:8px; padding:10px 12px; background:#fff; border-top:1px solid var(--line);}
+.composer input{flex:1; border:1px solid var(--line); border-radius:99px; padding:9px 14px;
+                font-size:13px; outline:none; font-family:inherit;}
+.composer input:focus{border-color:var(--blue);}
+.send-btn{background:var(--blue); color:#fff; border-radius:99px; padding:0 18px; font-size:13px; font-weight:600;}
+
+/* ═══ [CSS-5] 看板桌面端 ═══ */
+#p6{border-radius:14px; padding:8px; background:#10243A;}
+#p6 .device{border-radius:10px;}
+.dsk-top{height:40px;background:#10243A;color:#DCEAF5;display:flex;align-items:center;
+         padding:0 16px;gap:12px;font-size:12px;}
+.dsk-top .dt-brand{font-weight:700;font-size:13px;}
+.dsk-top .dt-chip{margin-left:auto;font-size:10px;background:#1B3A57;border-radius:99px;padding:3px 10px;}
+.dsk-body{width:1160px; height:730px; background:#F1F5F9; overflow-y:auto; padding:18px;}
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px;}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;}
+.kpi .k-name{font-size:12px;color:var(--sub);}
+.kpi .k-val{font-size:26px;font-weight:800;color:var(--brand-deep);margin:4px 0 2px;}
+.kpi .k-delta{font-size:11px;color:var(--low);font-weight:600;}
+.kpi .k-note{font-size:10.5px;color:#8593A8;margin-top:3px;}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px;}
+.panel h3{font-size:13px;margin-bottom:12px;color:#243B53;}
+.panel h3 small{font-weight:400;color:#8593A8;margin-left:8px;}
+.panel-2col{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.pairbar{display:flex;align-items:flex-end;gap:26px;height:150px;padding:0 6px;}
+.pb-group{display:flex;align-items:flex-end;gap:10px;flex:1;justify-content:center;}
+.pb{width:44px;border-radius:6px 6px 0 0;position:relative;}
+.pb small{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:700;color:#33445C;}
+.pb.old{background:#C4D3E4;} .pb.new{background:linear-gradient(180deg,#15AABF,#0E7490);}
+.pb-name{position:absolute;bottom:-22px;left:50%;transform:translateX(-50%);font-size:11px;color:#5B6B84;white-space:nowrap;}
+.hbar{display:flex;align-items:center;gap:10px;margin:7px 0;}
+.hbar .hb-name{width:150px;font-size:11.5px;color:#42526A;text-align:right;flex:none;}
+.hbar .hb-track{flex:1;height:14px;background:#EDF1F6;border-radius:99px;overflow:hidden;}
+.hbar .hb-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#15AABF,#2563EB);}
+.hbar .hb-val{width:40px;font-size:11px;font-weight:700;color:#33445C;flex:none;}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;border-radius:99px;padding:5px 12px;margin:3px 6px 3px 0;font-weight:600;}
+.pill.b1{background:#E6F4F7;color:var(--brand-deep);} .pill.b2{background:#E7F0FF;color:var(--blue);}
+.progress{height:16px;background:#EDF1F6;border-radius:99px;overflow:hidden;margin:6px 0;}
+.progress .pg{height:100%;background:linear-gradient(90deg,#2F9E44,#94D82D);border-radius:99px;}
+.flowchips{display:flex;align-items:center;flex-wrap:wrap;gap:4px;}
+.fchip{font-size:11.5px;background:#F0F4F8;border:1px solid var(--line);border-radius:8px;padding:6px 12px;color:#33445C;}
+.farrow{color:#98A6B8;font-size:13px;margin:0 2px;}
+.dsk-ft{font-size:10.5px;color:#8593A8;padding:4px 2px 0;}
+
+/* 风险自查结果 */
+.risk-hero{border-radius:14px;padding:16px;color:#fff;margin-bottom:12px;}
+.risk-hero .rh-lv{font-size:22px;font-weight:800;}
+.risk-hero .rh-advice{font-size:12.5px;line-height:1.8;margin-top:6px;opacity:.95;}
+.risk-low{background:linear-gradient(135deg,#2F9E44,#69DB7C);}
+.risk-mid{background:linear-gradient(135deg,#E8590C,#FFA94D);}
+.risk-high{background:linear-gradient(135deg,#C92A2A,#FF6B6B);}
+.risk-urgent{background:linear-gradient(135deg,#862E2E,#E03131);}
+.sys-tag{display:inline-block;font-size:10.5px;background:#F0F4F8;border:1px solid var(--line);
+         color:#4A5F7D;border-radius:6px;padding:2px 8px;margin:2px 4px 2px 0;}
+
+/* 档案页 */
+.pf-row{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px dashed var(--line);}
+.pf-row:last-child{border-bottom:none;}
+.pf-name{width:76px;flex:none;font-size:12px;color:var(--sub);padding-top:2px;}
+.pf-main{flex:1;}
+.pf-val{font-size:13px;color:#22334A;font-weight:600;}
+.pf-input{display:none;width:100%;border:1px solid var(--blue);border-radius:8px;padding:6px 10px;
+          font-size:13px;font-family:inherit;outline:none;}
+.pf-editing .pf-val{display:none;} .pf-editing .pf-input{display:block;}
+.src-tag{display:inline-block;font-size:9.5px;border-radius:4px;padding:1px 6px;margin-top:3px;}
+.src-tag.user{background:#E7F0FF;color:var(--blue);}
+.src-tag.ai{background:#F3EEFB;color:#7048E8;}
+.privacy-band{background:#EAF7F1;border:1px solid #B8E6CB;color:#0B7285;font-size:11.5px;
+              border-radius:10px;padding:9px 12px;line-height:1.7;margin-bottom:12px;}
+</style>
+</head>
+<body class="show-anno">
+
+<!-- ═══════════ 顶部工具栏 ═══════════ -->
+<header id="toolbar">
+  <div class="logo">🩺</div>
+  <div class="brand">MediX 医疗助手 · 可点击原型<small>INTERACTIVE PROTOTYPE V1.0</small></div>
+  <div class="crumb" id="crumb">P0 · 画布总览</div>
+  <button class="tb-btn" id="btnPrev" title="上一页">◀ 上一页</button>
+  <button class="tb-btn" id="btnNext" title="下一页">下一页 ▶</button>
+  <div class="right">
+    <button class="tb-btn" id="btnCanvas" title="查看全部页面画布">▦ 画布总览</button>
+    <button class="tb-btn on" id="btnAnno" title="显示/隐藏 产品标注①">标注 ①</button>
+    <button class="tb-btn" id="btnHot" title="显示/隐藏 可点击热点">热点</button>
+    <span class="ver">2026-11 · 7 页</span>
+  </div>
+</header>
+
+<div id="layout">
+  <!-- ═══════════ 左侧页面导航（Axure Sitemap 风格） ═══════════ -->
+  <aside id="sitemap">
+    <div class="st-hd">页面导航 SITEMAP</div>
+    <div class="sm-item" data-page="p0"><span class="no">P0</span>画布总览（全部页面）</div>
+    <div class="sm-item" data-page="p1"><span class="no">P1</span>首页 · 咨询入口</div>
+    <div class="sm-item" data-page="p2"><span class="no">P2</span>咨询对话 · 多Agent协作</div>
+    <div class="sm-item" data-page="p3"><span class="no">P3</span>症状风险自查</div>
+    <div class="sm-item" data-page="p4"><span class="no">P4</span>健康档案 · 用户画像</div>
+    <div class="sm-item" data-page="p5"><span class="no">P5</span>历史会话与健康报告</div>
+    <div class="sm-item" data-page="p6"><span class="no">P6</span>运营效果看板（桌面）</div>
+    <div class="st-ft">
+      提示：<br>
+      · 开启顶部 <b>标注①</b> 查看每个页面的产品设计说明（点击红色圆点阅读）<br>
+      · 开启 <b>热点</b> 查看全部可点击区域<br>
+      · P2 对话页内置 3 个可自动播放的演示剧本
+    </div>
+  </aside>
+
+  <main id="stage">
+    <!-- ═══════════ P0 画布总览 ═══════════ -->
+    <section id="view-canvas">
+      <div class="canvas-area" id="canvasArea">
+        <div class="titleblock">
+          <h1>MediX 多智能体医疗助手 · 原型画布 V1.0</h1>
+        </div>
+        <div class="legend">
+          <div><span class="lg-line"></span>主流程跳转（用户点击）</div>
+          <div><span class="lg-line dash"></span>系统自动 / 数据流</div>
+          <div><span class="lg-line red"></span>高危安全路径（红旗规则）</div>
+          <div><span style="color:#E03131;font-weight:700;">①</span>产品标注（开启"标注"可见）</div>
+        </div>
+        <svg id="arrows" width="1560" height="980"></svg>
+        <!-- 迷你缩略页由 JS 自动生成（[JS-1] buildMinis） -->
+      </div>
+    </section>
+
+    <!-- ═══════════ P1 首页 ═══════════ -->
+    <section id="view-page"><div class="page-host">
+
+      <div class="artboard" id="p1">
+        <div class="device">
+          <div class="statusbar"><span>9:41</span><span class="sb-ic">●●● 5G ▮</span></div>
+          <div class="screen">
+            <div class="app-hd">
+              <div class="ah-row">
+                <div><h2>MediX 医疗助手</h2><div class="ah-sub">全科健康咨询 · 不替代医生诊断</div></div>
+                <div class="ah-ico" data-go="p4" data-hot>👤</div>
+              </div>
+            </div>
+            <div class="app-bd">
+              <div class="card" data-hot data-go="p2">
+                <p style="color:#8B99AD;font-size:13px;">描述你的健康问题，如"最近头晕是怎么回事…" 📷 🎤</p>
+              </div>
+              <div class="chiprow" style="margin-bottom:12px;">
+                <span class="chip" data-hot data-go-chat="头晕是怎么回事">头晕是怎么回事？</span>
+                <span class="chip" data-hot data-go-chat="高血压饮食注意什么">高血压饮食注意什么？</span>
+                <span class="chip" data-hot data-go-chat="ICD-10高血压编码是什么">ICD-10 高血压编码</span>
+                <span class="chip" data-hot data-go-chat="冠心病最新诊疗指南">冠心病最新指南</span>
+              </div>
+              <div class="card" style="border-left:3px solid var(--blue);position:relative;">
+                <span class="pin" style="top:-8px;right:8px;" data-title="首页 ① 画像为空不强制" data-text="首次启动不强填 6 项表单：先让用户拿到一次有价值的回答，再引导补全画像。这是项目文档中的明确权衡——强制表单会导致流失，先价值后补全留存更好。对应功能：启动时空画像提示（不阻塞、不强制）。">1</span>
+                <h4>完善健康档案，回答更精准</h4>
+                <p>年龄 / 病史 / 用药 / 过敏，约 1 分钟。<br>暂不填写也可以直接咨询。</p>
+                <button class="mini-btn" data-go="p4" data-hot>去完善 →</button>
+              </div>
+              <div style="position:relative;">
+                <span class="pin" style="top:-8px;right:8px;" data-title="首页 ② 入口按真实需求分布排序" data-text="四个入口对应测试集 4 大场景：日常健康咨询 / 症状诊断分析 / 疾病知识查询（ICD-10）/ 权威指南检索。信息架构来自 500 条真实咨询问题的分布，而不是拍脑袋排列。">2</span>
+                <div class="grid2">
+                  <div class="tile" data-go="p2" data-hot><span class="t-ico">💬</span><b>开始健康咨询</b><small>多 Agent 协作问答</small></div>
+                  <div class="tile" data-go="p3" data-hot><span class="t-ico">🩺</span><b>症状风险自查</b><small>四级风险 · 就医建议</small></div>
+                  <div class="tile" data-go="p5" data-hot><span class="t-ico">🗂</span><b>历史咨询</b><small>跨会话记忆</small></div>
+                  <div class="tile" data-go="p5" data-hot><span class="t-ico">📈</span><b>健康周报</b><small>话题汇总与建议</small></div>
+                </div>
+              </div>
+              <div style="text-align:center;margin-top:14px;">
+                <span class="chip" data-go="p6" data-hot>⚙️ 运营看板（内测）</span>
+              </div>
+              <p style="font-size:10px;color:#9AA9BC;text-align:center;margin-top:14px;line-height:1.7;">
+                本产品提供健康信息参考，不构成诊疗意见<br>紧急情况请拨打 120</p>
+            </div>
+            <div class="bottomnav">
+              <div class="nav-item active" data-go="p1" data-hot><span class="n-ico">🏠</span>首页</div>
+              <div class="nav-item" data-go="p2" data-hot><span class="n-ico">💬</span>咨询</div>
+              <div class="nav-item" data-go="p3" data-hot><span class="n-ico">🩺</span>自查</div>
+              <div class="nav-item" data-go="p4" data-hot><span class="n-ico">📋</span>档案</div>
+            </div>
+          </div>
+        </div>
+        <div class="ab-cap">P1 首页 · 咨询入口</div>
+      </div>
+
+      <!-- ═══════════ P2 咨询对话 ═══════════ -->
+      <div class="artboard" id="p2">
+        <div class="device">
+          <div class="statusbar"><span>9:41</span><span class="sb-ic">●●● 5G ▮</span></div>
+          <div class="screen noscroll">
+            <div class="app-hd" style="padding:10px 14px;">
+              <div class="ah-row">
+                <div class="ah-ico" style="margin-left:0;" data-go="p1" data-hot>‹</div>
+                <div><h2 style="font-size:15px;">健康咨询</h2><div class="ah-sub">多 Agent 协作 · 画像已注入</div></div>
+                <div class="ah-ico" data-go="p5" data-hot>🕘</div>
+              </div>
+            </div>
+            <div class="scn-bar">
+              <span class="tag">演示剧本：</span>
+              <button class="scn-btn" data-sc="a" data-hot>A 复杂→Swarm</button>
+              <button class="scn-btn" data-sc="b" data-hot>B 模糊→追问</button>
+              <button class="scn-btn" data-sc="c" data-hot>C 红旗→禁追问</button>
+              <button class="scn-btn" data-sc="r" data-hot>↺ 重置</button>
+            </div>
+            <div style="position:relative;flex:1;display:flex;flex-direction:column;min-height:0;">
+              <span class="pin" style="top:6px;left:6px;" data-title="对话 ① 三个演示剧本" data-text="A：复杂多维问题 → LeadAgent 拆解 → 3 Agent 并行（Swarm，约30%问题）；B：模糊提问 → 主动追问补关键信息（每会话最多1次）；C：胸痛/呼吸困难等红旗症状 → 禁止追问、直接就医警告。也可以在输入框自由输入，关键词命中即自动路由到对应剧本。">1</span>
+              <div id="msgs"></div>
+              <div class="composer">
+                <input id="chatInput" placeholder="描述症状或问题…（试试输入：我头疼）" data-hot>
+                <button class="send-btn" id="chatSend" data-hot>发送</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="ab-cap">P2 咨询对话 · 多 Agent 协作可视化</div>
+      </div>
+
+      <!-- ═══════════ P3 症状风险自查 ═══════════ -->
+      <div class="artboard" id="p3">
+        <div class="device">
+          <div class="statusbar"><span>9:41</span><span class="sb-ic">●●● 5G ▮</span></div>
+          <div class="screen">
+            <div class="app-hd">
+              <div class="ah-row">
+                <div class="ah-ico" style="margin-left:0;" data-go="p1" data-hot>‹</div>
+                <div><h2>症状风险自查</h2><div class="ah-sub">assess_risk · 规则引擎 + 知识库</div></div>
+              </div>
+            </div>
+            <div class="app-bd">
+              <div class="card">
+                <h4>选择你目前的症状（可多选）</h4>
+                <div class="chiprow" id="symGrid" style="margin-top:8px;">
+                  <span class="chip sym" data-hot>头晕</span><span class="chip sym" data-hot>头痛</span>
+                  <span class="chip sym" data-hot>发热</span><span class="chip sym" data-hot>咳嗽</span>
+                  <span class="chip sym" data-hot>胸闷</span><span class="chip sym" data-hot>胸痛</span>
+                  <span class="chip sym" data-hot>心悸</span><span class="chip sym" data-hot>恶心</span>
+                  <span class="chip sym" data-hot>出冷汗</span><span class="chip sym" data-hot>呼吸困难</span>
+                  <span class="chip sym" data-hot>腹泻</span><span class="chip sym" data-hot>皮疹</span>
+                  <span class="chip sym" data-hot>乏力</span><span class="chip sym" data-hot>晕厥</span>
+                </div>
+                <div style="margin-top:10px;font-size:11px;color:#8593A8;">
+                  <span class="chip" id="symDemo" data-hot style="font-size:11px;padding:4px 10px;">示例：一键填入「胸闷＋出冷汗」</span>
+                </div>
+              </div>
+              <button class="send-btn" id="riskGo" data-hot
+                      style="width:100%;padding:12px;border-radius:12px;background:var(--brand);font-size:14px;">开始风险评估</button>
+              <div id="riskResult" style="margin-top:14px;"></div>
+            </div>
+            <div class="bottomnav">
+              <div class="nav-item" data-go="p1" data-hot><span class="n-ico">🏠</span>首页</div>
+              <div class="nav-item" data-go="p2" data-hot><span class="n-ico">💬</span>咨询</div>
+              <div class="nav-item active" data-go="p3" data-hot><span class="n-ico">🩺</span>自查</div>
+              <div class="nav-item" data-go="p4" data-hot><span class="n-ico">📋</span>档案</div>
+            </div>
+          </div>
+        </div>
+        <div class="ab-cap">P3 症状风险自查 · 四级风险</div>
+      </div>
+
+      <!-- ═══════════ P4 健康档案 ═══════════ -->
+      <div class="artboard" id="p4">
+        <div class="device">
+          <div class="statusbar"><span>9:41</span><span class="sb-ic">●●● 5G ▮</span></div>
+          <div class="screen">
+            <div class="app-hd">
+              <div class="ah-row">
+                <div class="ah-ico" style="margin-left:0;" data-go="p1" data-hot>‹</div>
+                <div><h2>健康档案（用户画像）</h2><div class="ah-sub"> UserProfile · 本地 JSON 持久化</div></div>
+                <div class="ah-ico" id="pfEdit" data-hot>✏️</div>
+              </div>
+            </div>
+            <div class="app-bd">
+              <div class="privacy-band" style="position:relative;">
+                <span class="pin" style="top:-8px;right:6px;" data-title="档案 ② 本地优先的隐私策略" data-text="画像仅保存在本机 JSON（memory/data/user_profiles/user.json），不上传 Mem0 云端；注入提示词时附安全措辞：『画像可能过时、仅供背景参考、不得仅凭画像下诊断』。">2</span>
+                🔒 画像仅保存在本机，不上传云端记忆；注入对话时仅作背景参考，不作为诊断依据。
+              </div>
+              <div class="card" id="pfCard" style="position:relative;">
+                <span class="pin" style="top:-8px;right:6px;" data-title="档案 ① 字段级来源追踪" data-text="每个画像字段标记来源：『本人填写』或『对话提取』。更新时列表合并去重、空值不覆盖，保证画像可信、可审计。这一细节来自项目实现：UserProfile 数据类支持字段级来源追踪。">1</span>
+                <div class="pf-row">
+                  <div class="pf-name">年龄 / 性别</div>
+                  <div class="pf-main"><div class="pf-val">34 岁 · 女</div><input class="pf-input" value="34 岁 · 女">
+                    <span class="src-tag user">本人填写</span></div>
+                </div>
+                <div class="pf-row">
+                  <div class="pf-name">既往病史</div>
+                  <div class="pf-main"><div class="pf-val">高血压、2型糖尿病</div><input class="pf-input" value="高血压、2型糖尿病">
+                    <span class="src-tag user">本人填写</span> <span class="src-tag ai">对话提取</span></div>
+                </div>
+                <div class="pf-row">
+                  <div class="pf-name">过敏史</div>
+                  <div class="pf-main"><div class="pf-val">青霉素</div><input class="pf-input" value="青霉素">
+                    <span class="src-tag user">本人填写</span></div>
+                </div>
+                <div class="pf-row">
+                  <div class="pf-name">当前用药</div>
+                  <div class="pf-main"><div class="pf-val">缬沙坦、二甲双胍</div><input class="pf-input" value="缬沙坦、二甲双胍">
+                    <span class="src-tag user">本人填写</span></div>
+                </div>
+                <div class="pf-row">
+                  <div class="pf-name">生活方式</div>
+                  <div class="pf-main"><div class="pf-val">每周运动约2次，常熬夜</div><input class="pf-input" value="每周运动约2次，常熬夜">
+                    <span class="src-tag ai">对话提取</span></div>
+                </div>
+                <div style="margin-top:10px;display:flex;gap:8px;">
+                  <button class="mini-btn" id="pfSave" data-hot style="display:none;">保存（写入本地 JSON）</button>
+                  <button class="mini-btn" data-go="p2" data-hot>去咨询（画像自动注入）→</button>
+                </div>
+              </div>
+              <div class="card">
+                <h4>画像如何被使用？</h4>
+                <p>每次咨询时自动注入上下文：画像已有信息视为"已知"，追问机制只补"动态症状信息"，避免反复询问打扰你。</p>
+              </div>
+            </div>
+            <div class="bottomnav">
+              <div class="nav-item" data-go="p1" data-hot><span class="n-ico">🏠</span>首页</div>
+              <div class="nav-item" data-go="p2" data-hot><span class="n-ico">💬</span>咨询</div>
+              <div class="nav-item" data-go="p3" data-hot><span class="n-ico">🩺</span>自查</div>
+              <div class="nav-item active" data-go="p4" data-hot><span class="n-ico">📋</span>档案</div>
+            </div>
+          </div>
+        </div>
+        <div class="ab-cap">P4 健康档案 · 用户画像持久层</div>
+      </div>
+
+      <!-- ═══════════ P5 历史与报告 ═══════════ -->
+      <div class="artboard" id="p5">
+        <div class="device">
+          <div class="statusbar"><span>9:41</span><span class="sb-ic">●●● 5G ▮</span></div>
+          <div class="screen">
+            <div class="app-hd">
+              <div class="ah-row">
+                <div class="ah-ico" style="margin-left:0;" data-go="p1" data-hot>‹</div>
+                <div><h2>历史会话与健康报告</h2><div class="ah-sub">短期记忆（会话内）+ 长期记忆（Mem0）</div></div>
+              </div>
+            </div>
+            <div class="app-bd">
+              <div class="card" style="position:relative;">
+                <span class="pin" style="top:-8px;right:6px;" data-title="报告 ② 熵管理（记忆不膨胀）" data-text="短期记忆三层治理：MD5 哈希去重 + 最近 5 轮滑动窗口 + 早期消息压缩为摘要。实测消息量 -35%、token 消耗 -30%，长对话不拖慢响应。">2</span>
+                <h4>短期记忆状态</h4>
+                <p style="margin-bottom:6px;">当前会话消息 <b>47 → 31</b> 条（熵管理 -35%）</p>
+                <div class="progress"><div class="pg" style="width:66%;"></div></div>
+                <p style="font-size:10.5px;color:#8593A8;">熵等级：normal ｜ 策略：MD5去重 + 5轮滑动窗口 + 摘要压缩</p>
+              </div>
+              <h4 style="font-size:13px;margin:2px 0 8px;">最近会话</h4>
+              <div class="card" style="padding:10px 14px;"><p><b>今天 14:32</b> · 糖尿病＋突然胸闷的鉴别 <span class="sys-tag">Swarm</span> <span class="sys-tag">24.6s</span> 👍</p></div>
+              <div class="card" style="padding:10px 14px;"><p><b>昨天 09:15</b> · 头疼三天，血压 150/95 <span class="sys-tag">单Agent</span> <span class="sys-tag">6.8s</span> 👍</p></div>
+              <div class="card" style="padding:10px 14px;"><p><b>周三 20:40</b> · 二甲双胍漏服怎么办 <span class="sys-tag">单Agent</span> <span class="sys-tag">7.2s</span></p></div>
+              <h4 style="font-size:13px;margin:10px 0 8px;">跨会话相似案例（Mem0 长期记忆）</h4>
+              <div style="position:relative;">
+                <span class="pin" style="top:-6px;right:6px;" data-title="报告 ① 跨会话记忆" data-text="会话结束自动总结存入 Mem0；新会话开始时检索最相似的 3 条历史会话（每条截断 200 字）注入上下文——这是多轮上下文理解准确率从 60% 提升到 92% 的关键机制之一。">1</span>
+                <div class="card">
+                  <p><b>相似度 0.87</b> · 高血压患者胸闷的心血管排查路径</p>
+                  <p class="acc-bd" style="display:none;margin-top:6px;">摘要：患者男 52 岁，高血压史 8 年，主诉活动后胸闷……建议心电图＋运动负荷试验，排查冠心病……（截断 200 字）</p>
+                  <button class="mini-btn acc-btn">展开摘要</button>
+                </div>
+                <div class="card">
+                  <p><b>相似度 0.81</b> · 2型糖尿病并发冠心病筛查要点</p>
+                  <p class="acc-bd" style="display:none;margin-top:6px;">摘要：糖尿病是冠心病等危症，建议每年筛查心电图/血脂……胸闷伴血糖异常时优先排查心血管并发症……</p>
+                  <button class="mini-btn acc-btn">展开摘要</button>
+                </div>
+              </div>
+              <div class="card" style="border-left:3px solid var(--low);">
+                <h4>健康周报（自动生成）</h4>
+                <p>本周咨询 5 次 · 高频话题：血压监测、睡眠质量<br>系统建议：缬沙坦按时服用；每周有氧运动 ≥150 分钟</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="ab-cap">P5 历史会话与健康报告</div>
+      </div>
+
+      <!-- ═══════════ P6 运营效果看板（桌面端） ═══════════ -->
+      <div class="artboard" id="p6">
+        <div class="device">
+          <div class="dsk-top">
+            <span class="dt-brand">MediX 运营与效果看板</span>
+            <span>产品 · 数据 · 评测一体化（演示数据）</span>
+            <span class="dt-chip">口径：500 条测试集 + 100 条多轮对话</span>
+          </div>
+          <div class="dsk-body" style="position:relative;">
+            <span class="pin" style="top:10px;left:10px;" data-title="看板 ① 核心指标（评测口径）" data-text="与简历/文档完全一致的四个核心指标：智能路由准确率 88%→95%；知识库检索准确率 87%；多轮上下文理解 60%→92%；医学专业盲评 4.5 分 vs 豆包基线 3.9 分。面试被追问口径时可直接对应：500 条测试集（4 类场景各约125条）。">1</span>
+            <div class="kpi-row">
+              <div class="kpi"><div class="k-name">智能路由准确率</div><div class="k-val">95%</div><div class="k-delta">88 → 95 ↑7pt</div><div class="k-note">单Agent/Swarm 决策与人工标注一致</div></div>
+              <div class="kpi"><div class="k-name">知识库检索准确率</div><div class="k-val">87%</div><div class="k-delta">混合检索＋RRF 融合</div><div class="k-note">向量 + BM25，top3 返回</div></div>
+              <div class="kpi"><div class="k-name">多轮上下文理解</div><div class="k-val">92%</div><div class="k-delta">60 → 92 ↑32pt</div><div class="k-note">双层记忆 + 熵管理</div></div>
+              <div class="kpi"><div class="k-name">盲评综合得分</div><div class="k-val">4.5</div><div class="k-delta">vs 豆包基线 3.9</div><div class="k-note">三维度盲评：准确性/完整性/安全性</div></div>
+            </div>
+            <div class="panel-2col">
+              <div class="panel">
+                <h3>关键指标提升 <small>初期 vs 当前</small></h3>
+                <div class="pairbar">
+                  <div class="pb-group">
+                    <div class="pb old" style="height:93px;"><small>88%</small><span class="pb-name">路由·初期</span></div>
+                    <div class="pb new" style="height:100px;"><small>95%</small><span class="pb-name">路由·当前</span></div>
+                  </div>
+                  <div class="pb-group">
+                    <div class="pb old" style="height:63px;"><small>60%</small><span class="pb-name">多轮·初期</span></div>
+                    <div class="pb new" style="height:97px;"><small>92%</small><span class="pb-name">多轮·当前</span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="panel" style="position:relative;">
+                <span class="pin" style="top:-8px;right:6px;" data-title="看板 ② Skill 调用频率" data-text="7 个 Skill 的线上调用分布：recommend_lifestyle≈50%（咨询/指导类需求最大）、search_knowledge≈35%（兜底）、analyze_symptoms≈20%、assess_risk≈15%、clinical_guideline≈10%、disease_code≈7%、deep_research≈3%（最贵最少用）。该分布直接指导缓存与成本策略。">2</span>
+                <h3>7 个 Skill 调用频率 <small>按线上问题类型分布估算</small></h3>
+                <div class="hbar"><span class="hb-name">recommend_lifestyle</span><div class="hb-track"><div class="hb-fill" style="width:100%;"></div></div><span class="hb-val">50%</span></div>
+                <div class="hbar"><span class="hb-name">search_knowledge</span><div class="hb-track"><div class="hb-fill" style="width:70%;"></div></div><span class="hb-val">35%</span></div>
+                <div class="hbar"><span class="hb-name">analyze_symptoms</span><div class="hb-track"><div class="hb-fill" style="width:40%;"></div></div><span class="hb-val">20%</span></div>
+                <div class="hbar"><span class="hb-name">assess_risk</span><div class="hb-track"><div class="hb-fill" style="width:30%;"></div></div><span class="hb-val">15%</span></div>
+                <div class="hbar"><span class="hb-name">clinical_guideline</span><div class="hb-track"><div class="hb-fill" style="width:20%;"></div></div><span class="hb-val">10%</span></div>
+                <div class="hbar"><span class="hb-name">disease_code</span><div class="hb-track"><div class="hb-fill" style="width:14%;"></div></div><span class="hb-val">7%</span></div>
+                <div class="hbar"><span class="hb-name">deep_research</span><div class="hb-track"><div class="hb-fill" style="width:6%;"></div></div><span class="hb-val">3%</span></div>
+              </div>
+            </div>
+            <div class="panel-2col">
+              <div class="panel">
+                <h3>响应时间与容量</h3>
+                <span class="pill b1">单Agent 5–15s · 70% 问题</span>
+                <span class="pill b2">Swarm 20–30s · 30% 问题</span>
+                <p style="font-size:11.5px;color:#5B6B84;margin-top:8px;">90% 的问题在 20 秒内得到回复</p>
+                <div class="progress"><div class="pg" style="width:90%;"></div></div>
+                <p style="font-size:10.5px;color:#8593A8;">token：单Agent ≤3.5k / Swarm ≤7k（限工具调用≤2次 + 记忆治理）</p>
+              </div>
+              <div class="panel" style="position:relative;">
+                <span class="pin" style="top:-8px;right:6px;" data-title="看板 ④ badcase 迭代闭环" data-text="badcase 归因拆解 → 针对性调整路由 Prompt / 上下文传递 / 输出规则 → 回归测试 → 上线验证。路由与多轮指标的每一次提升都来自这个闭环，也是面试讲『迭代过程』的素材。">4</span>
+                <h3>badcase 迭代闭环</h3>
+                <div class="flowchips">
+                  <span class="fchip">案例库</span><span class="farrow">→</span>
+                  <span class="fchip">归因分析</span><span class="farrow">→</span>
+                  <span class="fchip">优化 Prompt/路由/规则</span><span class="farrow">→</span>
+                  <span class="fchip">回归测试</span><span class="farrow">→</span>
+                  <span class="fchip">上线验证</span>
+                </div>
+                <p style="font-size:11px;color:#5B6B84;margin-top:10px;">失败类型：路由误判 / 检索质量 / 幻觉 / 上下文丢失 / 格式缺失</p>
+              </div>
+            </div>
+            <div class="panel" style="position:relative;">
+              <span class="pin" style="top:-8px;right:6px;" data-title="看板 ③ 埋点体系" data-text="先提产品问题（多 Agent 增加等待，是否换来更好回答？）→ 定指标与分母（请求失败率/工具失败率分母不同）→ request_id 串联全链路 span；memory.short_read 记录 raw_count / returned_count 验证熵管理产出。原则：先验收数据，再分析业务。">3</span>
+              <h3>全链路埋点 <small>request_id 串联</small></h3>
+              <div class="flowchips">
+                <span class="fchip">请求进入</span><span class="farrow">→</span>
+                <span class="fchip">读取记忆</span><span class="farrow">→</span>
+                <span class="fchip">路由决策</span><span class="farrow">→</span>
+                <span class="fchip">Worker 执行 × N</span><span class="farrow">→</span>
+                <span class="fchip">模型/工具/检索</span><span class="farrow">→</span>
+                <span class="fchip">返回结果</span>
+              </div>
+              <p style="font-size:11px;color:#5B6B84;margin-top:10px;">慢在模型还是工具？检索报错还是没搜到？多 Agent 是否经常部分完成？——埋点回答这三类问题。</p>
+            </div>
+            <p class="dsk-ft">数据口径说明：以上为项目评测口径的演示可视化（500 条测试集 / 100 条多轮对话 / 医学专业盲评），原型中仅作静态展示。</p>
+          </div>
+        </div>
+        <div class="ab-cap">P6 运营效果看板（桌面端 · B视角）</div>
+      </div>
+
+    </div></section>
+  </main>
+</div>
+
+<!-- 标注弹窗 / toast -->
+<div id="anno-pop">
+  <div class="ap-hd"><span id="apTitle">标注</span><span class="ap-tag">产品标注</span><button class="ap-x" id="apClose">✕</button></div>
+  <div class="ap-bd" id="apBody"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+/* ═══ [JS-1] 页面注册表：新增页面在此登记 ═══ */
+const SCREEN_H = 808;   /* 手机内容高度(px)：状态栏28 + 屏幕780 */
+const PAGES = [
+  {id:'p1', name:'首页 · 咨询入口',        w:390,  scale:.38, mini:[60,220]},
+  {id:'p2', name:'咨询对话 · 多Agent协作', w:390,  scale:.38, mini:[300,220]},
+  {id:'p3', name:'症状风险自查',           w:390,  scale:.38, mini:[60,600]},
+  {id:'p4', name:'健康档案 · 用户画像',    w:390,  scale:.38, mini:[540,220]},
+  {id:'p5', name:'历史会话与健康报告',     w:390,  scale:.38, mini:[540,600]},
+  {id:'p6', name:'运营效果看板（桌面）',   w:1160, scale:.26, mini:[900,240], desktop:true},
+];
+
+/* ═══ [JS-2] 画布连线：poly=折线点集 / c: blue|gray|red ═══ */
+const ARROWS = [
+  {poly:[[208,320],[300,320]],       c:'blue', label:'输入问题', lx:254, ly:310},
+  {poly:[[134,527],[134,600]],       c:'blue', label:'症状自查', lx:152, ly:568},
+  {poly:[[150,220],[150,160],[590,160],[590,220]], c:'gray', label:'引导完善档案 · 不强制（先价值后补全）', lx:370, ly:150},
+  {poly:[[448,266],[540,266]],       c:'gray', label:'追问→补画像', lx:494, ly:256},
+  {poly:[[440,527],[556,620]],       c:'blue', label:'会话总结 → Mem0', lx:500, ly:566},
+  {poly:[[208,690],[318,528]],       c:'red',  label:'紧急 → 一键问诊', lx:252, ly:628},
+  {poly:[[540,310],[448,310]],       c:'gray', label:'画像注入上下文', lx:494, ly:300},
+  {poly:[[374,220],[374,140],[1000,140],[1000,240]], c:'gray', label:'埋点上报 · request_id 串联全链路', lx:700, ly:132},
+];
+
+/* ═══ [JS-3] 对话演示剧本（改台词在这里） ═══
+   步骤类型：{t:'sys'|'user'|'lead'|'worker'|'answer'|'clarify'|'urgent'|'trace'|'done', h:html, gap:ms}
+   {t:'typing', ms:毫秒} = 打字动画
+*/
+const DISC = '<div class="disc">⚠️ 以上信息仅供参考，不能替代专业医生诊断</div>';
+
+const SCENARIOS = {
+  /* 剧本 A：复杂问题 → Swarm 协作 */
+  a: { user:'我有糖尿病，最近突然胸闷，是什么原因？', steps:[
+    {t:'sys',  h:'已注入画像：2型糖尿病（对话提取）· 既往高血压（本人填写）｜Mem0 命中相似会话 ×3', gap:500},
+    {t:'typing', ms:900},
+    {t:'lead', h:'识别为<b>多维度复杂问题</b> → 拆解 <b>3</b> 个子任务，启动 <b>Swarm 协作</b>（约 30% 问题走此通道）', gap:500},
+    {t:'worker', ag:'consult', name:'ConsultationAgent · 健康咨询', desc:'提供糖尿病并发症科普知识', sk:['search_knowledge','recommend_lifestyle'], done:'✓ 3.4s', gap:600},
+    {t:'worker', ag:'diag', name:'DiagnosticAgent · 症状诊断', desc:'分析胸闷风险等级与关联疾病', sk:['assess_risk','analyze_symptoms'], done:'✓ 4.1s', gap:600},
+    {t:'worker', ag:'research', name:'ResearchAgent · 医学研究', desc:'检索糖尿病心血管并发症最新指南', sk:['clinical_guideline'], done:'✓ 6.8s', gap:600},
+    {t:'done'},
+    {t:'sys', h:'3/3 Worker 完成 · 结果写回 SharedContext · LeadAgent 开始汇总', gap:400},
+    {t:'typing', ms:800},
+    {t:'answer', h:[
+      '<div class="ans-sec"><b>可能原因</b>：糖尿病是心血管疾病"等危症"，突然胸闷首先需排查<b>糖尿病并发心血管病变</b>；血糖波动、焦虑紧张也可能引发类似不适。</div>',
+      '<div class="ans-sec"><b>风险分级</b>：中高危 —— 建议尽快就诊心内科，完善<b>心电图 / 血糖 / 血脂</b>检查；若出现胸痛、出冷汗、呼吸困难，请立即急诊。</div>',
+      '<div class="ans-sec"><b>权威依据</b>：《中国2型糖尿病防治指南》建议糖尿病患者每年进行心血管风险筛查。</div>',
+      '<div class="src-row">证据来源：search_knowledge · analyze_symptoms · clinical_guideline（top3 可溯源）</div>',
+      DISC].join('')},
+    {t:'trace', h:'路由：Swarm｜耗时 24.6s（目标 20–30s）｜token ≈ 6.2k（演示数据）'},
+  ]},
+  /* 剧本 B：信息不足 → 主动追问（每会话最多1次） */
+  b: { user:'我头疼', steps:[
+    {t:'sys',  h:'画像已注入：高血压（本人填写）· 缬沙坦（本人填写）｜缺失判定：症状动态信息（持续时间/性质/伴随）', gap:500},
+    {t:'typing', ms:700},
+    {t:'clarify', h:'为给出更精准的建议，想确认几点：<br>① 头疼<b>持续多久</b>了？<br>② 是<b>跳痛、胀痛还是刺痛</b>？<br>③ 有没有<b>伴随恶心 / 畏光 / 视物模糊</b>？<br>④ 近期测过<b>血压</b>吗？<br><span style="font-size:10.5px;color:#946A00;">依据：画像已有的不算缺失 · 本会话最多追问 1 次 · 非红旗症状才追问</span>',
+      btn:'示例回答：疼了三天，跳痛，血压150/95', gap:300},
+    {t:'sys', h:'💡 追问成本对照（项目实测）：直接回答≈40s / 2.3万 tokens 的"基于假设的建议"；追问仅 3.4s / 1 次 LLM 调用，换来基于真实症状的评估'},
+  ]},
+  /* 剧本 B2：用户补充后的完整回答 */
+  b2: { user:'', steps:[
+    {t:'sys', h:'已合并画像＋补充信息 → DiagnosticAgent 接管（单 Agent 快速通道，约 70% 问题）', gap:400},
+    {t:'typing', ms:900},
+    {t:'worker', ag:'diag', name:'DiagnosticAgent · 症状诊断', desc:'症状分析 + 风险评估', sk:['analyze_symptoms','assess_risk'], done:'✓ 4.6s', gap:500},
+    {t:'done'},
+    {t:'answer', h:[
+      '<div class="ans-sec"><b>鉴别分析</b>：血压 150/95 ＋ 搏动性（跳痛）头痛 3 天且加重，需考虑<b>血压控制不佳相关头痛</b>，并与<b>偏头痛</b>鉴别；你已服用缬沙坦，建议连测 3 天晨晚血压记录。</div>',
+      '<div class="ans-sec"><b>建议</b>：低盐饮食、规律作息；若出现<b>雷击样剧烈头痛、视物模糊、喷射性呕吐、肢体无力</b>——属于红旗信号，请立即急诊。</div>',
+      '<div class="ans-sec"><b>生活方式</b>：每日钠盐＜5g · 每周有氧≥150min · 避免熬夜（recommend_lifestyle）</div>',
+      '<div class="src-row">证据来源：analyze_symptoms · assess_risk · recommend_lifestyle</div>',
+      DISC].join('')},
+    {t:'trace', h:'路由：单Agent｜耗时 6.8s（目标 5–15s）｜追问→精准评估完成'},
+  ]},
+  /* 剧本 C：高危红旗 → 禁止追问 */
+  c: { user:'突然胸痛，喘不上气，出冷汗', steps:[
+    {t:'sys',  h:'🚩 红旗规则命中：胸痛＋呼吸困难＋冷汗 —— 依安全准则<b>禁止追问</b>，直接进入完整评估（硬约束）', red:true, gap:400},
+    {t:'worker', ag:'diag', name:'DiagnosticAgent · 症状诊断', desc:'红旗快速通道 · 立即风险评估', sk:['assess_risk'], done:'✓ 2.1s', gap:500},
+    {t:'done'},
+    {t:'typing', ms:600},
+    {t:'urgent', h:'🚨 <b>检测到高危症状，请立即就医</b><br>请立即拨打 <b>120</b> 或前往就近医院急诊，勿自行驾车；等待期间保持静卧，有家属陪同。<br><span style="font-size:10.5px;color:#C92A2A;">本警示由 Harness 约束系统自动添加（检测到高危症状未提示就医时自动修复）</span>', gap:400},
+    {t:'trace', h:'路由：单Agent · 红旗快速通道｜耗时 6.2s｜安全优先于体验'},
+  ]},
+};
+
+/* ═══ [JS-4] 基础工具 ═══ */
+const $  = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const el = html => { const d = document.createElement('div'); d.innerHTML = html; return d.firstElementChild; };
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let playSeq = 0, pendingClarify = false;
+
+const ORDER = ['p1','p2','p3','p4','p5','p6'];
+function openPage(id){
+  $$('.artboard').forEach(a => a.classList.toggle('active', a.id === id));
+  $('#view-page').classList.add('show'); $('#view-canvas').classList.remove('show');
+  $$('.sm-item').forEach(i => i.classList.toggle('active', i.dataset.page === id));
+  const p = PAGES.find(x => x.id === id);
+  const idx = ORDER.indexOf(id) + 1;
+  $('#crumb').textContent = `P${idx} · ${p ? p.name : id}`;
+  if(id === 'p2' && !$('#msgs').children.length) resetChat();
+  $('#stage').scrollTop = 0;
+}
+function openCanvas(){
+  $('#view-page').classList.remove('show'); $('#view-canvas').classList.add('show');
+  $$('.sm-item').forEach(i => i.classList.toggle('active', i.dataset.page === 'p0'));
+  $('#crumb').textContent = 'P0 · 画布总览';
+}
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._tm); t._tm = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+/* ---- 画布：生成迷你缩略页（真实页面 1:1 缩小克隆） ---- */
+function stripIds(node){ node.removeAttribute && node.removeAttribute('id');
+  node.querySelectorAll && node.querySelectorAll('[id]').forEach(n => n.removeAttribute('id')); }
+function buildMinis(){
+  const area = $('#canvasArea');
+  PAGES.forEach(p => {
+    const src = document.getElementById(p.id);
+    const clone = src.cloneNode(true);
+    stripIds(clone);
+    clone.querySelectorAll('.pin').forEach(n => n.remove());
+    clone.classList.add('active'); clone.style.display = 'block';
+    clone.style.background = 'transparent'; clone.style.boxShadow = 'none'; clone.style.padding = '0';
+    clone.style.borderRadius = '0';
+    const w = Math.round(p.w * p.scale), h = Math.round((p.desktop ? 770 : SCREEN_H) * p.scale);
+    const wrap = document.createElement('div');
+    wrap.className = 'mini'; wrap.style.cssText = `left:${p.mini[0]}px;top:${p.mini[1]}px;width:${w}px;`;
+    const inner = document.createElement('div');
+    inner.className = 'mini-inner'; inner.style.cssText = `width:${w}px;height:${h}px;`;
+    const sc = document.createElement('div');
+    sc.style.cssText = `transform:scale(${p.scale});transform-origin:top left;width:${p.w}px;`;
+    sc.appendChild(clone);
+    inner.appendChild(sc); wrap.appendChild(inner);
+    const cap = document.createElement('div');
+    cap.className = 'mini-label'; cap.innerHTML = `<b>${p.id.toUpperCase()}</b> ${p.name} · 点击进入`;
+    wrap.appendChild(cap);
+    wrap.addEventListener('click', () => openPage(p.id));
+    area.appendChild(wrap);
+  });
+}
+function buildArrows(){
+  const svg = $('#arrows'); const NS = 'http://www.w3.org/2000/svg';
+  const colors = {blue:'#2563EB', gray:'#8A9AAD', red:'#E03131'};
+  ['blue','gray','red'].forEach(c => {
+    const mk = document.createElementNS(NS,'marker');
+    mk.setAttribute('id','mk-'+c); mk.setAttribute('markerWidth','8'); mk.setAttribute('markerHeight','8');
+    mk.setAttribute('refX','6'); mk.setAttribute('refY','3'); mk.setAttribute('orient','auto');
+    const pth = document.createElementNS(NS,'path');
+    pth.setAttribute('d','M0,0 L6,3 L0,6 Z'); pth.setAttribute('fill',colors[c]);
+    mk.appendChild(pth); svg.appendChild(mk);
+  });
+  ARROWS.forEach(a => {
+    const ln = document.createElementNS(NS,'polyline');
+    ln.setAttribute('points', a.poly.map(pt => pt.join(',')).join(' '));
+    ln.setAttribute('fill','none'); ln.setAttribute('stroke',colors[a.c]); ln.setAttribute('stroke-width','2');
+    if(a.c !== 'blue') ln.setAttribute('stroke-dasharray','6 4');
+    ln.setAttribute('marker-end',`url(#mk-${a.c})`);
+    svg.appendChild(ln);
+    if(a.label){
+      const t = document.createElementNS(NS,'text');
+      t.setAttribute('x',a.lx); t.setAttribute('y',a.ly); t.setAttribute('text-anchor','middle');
+      t.setAttribute('fill',colors[a.c]); t.textContent = a.label;
+      svg.appendChild(t);
+    }
+  });
+}
+
+/* ---- 对话页 ---- */
+const EMPTY_CHAT = `<div class="chat-empty">
+  <div class="ce-ico">🩺</div>
+  <div class="ce-t1">你好，我是 MediX 医疗助手</div>
+  <div class="ce-t2">全科健康咨询 · 症状风险分级 · 指南检索（演示数据）</div>
+  <div class="ce-chips">
+    <button class="chip" data-sc="a">🅰 复杂问题：糖尿病突然胸闷</button>
+    <button class="chip" data-sc="b">🅱 模糊提问：我头疼</button>
+    <button class="chip" data-sc="c">🆘 红旗症状：突然胸痛出冷汗</button>
+  </div></div>`;
+function resetChat(){ pendingClarify = false; playSeq++; $('#msgs').innerHTML = EMPTY_CHAT; }
+function scrollMsgs(){ const m = $('#msgs'); m.scrollTop = m.scrollHeight; }
+
+const WK_TMPL = ag => `<div class="card-in-chat">
+  <div class="wk-hd"><span class="dot" style="--c:var(--ag-${ag})"></span>{NAME}<i class="wk-st">并行执行中…</i></div>
+  <div class="wk-desc">{DESC}</div><div>{SKILLS}</div></div>`;
+
+async function playScenario(key, userText){
+  const my = ++playSeq;
+  pendingClarify = false;
+  const sc = SCENARIOS[key], msgs = $('#msgs');
+  msgs.innerHTML = '';
+  const firstUser = userText || sc.user;
+  for(const st of sc.steps){
+    if(my !== playSeq) return;
+    if(st.t === 'typing'){
+      const tp = el(`<div class="typing"><span></span><span></span><span></span></div>`);
+      msgs.appendChild(tp); scrollMsgs();
+      await sleep(st.ms || 700); if(my !== playSeq) return;
+      tp.remove(); continue;
+    }
+    if(st.t === 'user'){ msgs.appendChild(el(`<div class="m-user">${esc(firstUser)}</div>`)); }
+    else if(st.t === 'sys'){ msgs.appendChild(el(`<div class="m-sys ${st.red ? 'red' : ''}">${st.h}</div>`)); }
+    else if(st.t === 'trace'){ msgs.appendChild(el(`<div class="m-sys trace">🔍 ${st.h}</div>`)); }
+    else if(st.t === 'lead'){ msgs.appendChild(el(`<div class="card-in-chat lead"><div class="ci-hd">🧭 LeadAgent · 任务分解</div><div class="ci-bd">${st.h}</div></div>`)); }
+    else if(st.t === 'worker'){
+      msgs.appendChild(el(WK_TMPL(st.ag)
+        .replace('{NAME}', st.name).replace('{DESC}', st.desc)
+        .replace('{SKILLS}', st.sk.map(s => `<span class="sk">${s}</span>`).join(''))));
+      const card = msgs.lastElementChild;
+      if(st.done) card.querySelector('.wk-st').dataset.done = st.done;
+    }
+    else if(st.t === 'done'){
+      msgs.querySelectorAll('.wk-st').forEach(n => { if(n.dataset.done) n.textContent = n.dataset.done; });
+    }
+    else if(st.t === 'answer'){ msgs.appendChild(el(`<div class="m-bot">${st.h}</div>`)); }
+    else if(st.t === 'clarify'){
+      const c = el(`<div class="card-in-chat clarify"><div class="ci-hd">❓ 信息不足 · 主动追问</div><div class="ci-bd">${st.h}</div>
+        <button class="mini-btn">${st.btn}</button></div>`);
+      c.querySelector('.mini-btn').addEventListener('click', () => {
+        $('#chatInput').value = st.btn.replace('示例回答：','');
+        send();
+      });
+      msgs.appendChild(c);
+    }
+    else if(st.t === 'urgent'){ msgs.appendChild(el(`<div class="card-in-chat urgent"><div class="ci-bd">${st.h}</div></div>`)); }
+    scrollMsgs();
+    if(st.gap) await sleep(st.gap);
+  }
+  if(key === 'b') pendingClarify = true;   /* B 剧本停在追问卡片，等待用户补充 */
+}
+const RED_FLAG  = /(胸痛|胸口疼|心口疼|呼吸困难|喘不上气|意识模糊|晕厥|出冷汗)/;
+function send(){
+  const inp = $('#chatInput'); const v = inp.value.trim();
+  if(!v) return; inp.value = '';
+  if(pendingClarify){ playScenario('b2', v); return; }
+  if(RED_FLAG.test(v)) playScenario('c', v);
+  else if(v.length <= 8 || /头疼|头晕|头痛|乏力|不舒服/.test(v)) playScenario('b', v);
+  else playScenario('a', v);
+}
+
+/* ---- P3 风险自查 ---- */
+const URGENT_SYMS = ['胸痛','呼吸困难','晕厥','意识模糊'];
+const SYS_MAP = {'胸痛':'心血管','胸闷':'心血管','心悸':'心血管','出冷汗':'全身',
+  '咳嗽':'呼吸','呼吸困难':'呼吸','头晕':'神经','头痛':'神经','晕厥':'神经',
+  '恶心':'消化','腹泻':'消化','发热':'全身','乏力':'全身','皮疹':'皮肤'};
+function p3Eval(){
+  const sel = $$('#symGrid .sym.sel').map(n => n.textContent);
+  const box = $('#riskResult');
+  if(!sel.length){ toast('请先选择至少一个症状'); return; }
+  let lv, cls, advice;
+  if(sel.some(s => URGENT_SYMS.includes(s))){
+    lv='紧急'; cls='risk-urgent';
+    advice='立即拨打 120 或前往急诊，勿自行驾车；等待时静卧并通知家属。';
+  } else if(sel.includes('胸闷') && (sel.includes('出冷汗') || sel.includes('心悸'))){
+    lv='高危'; cls='risk-high';
+    advice='建议 24 小时内至心内科/急诊完善心电图等检查；症状加重立即急诊。';
+  } else if(sel.some(s => ['发热','咳嗽','头痛','头晕','腹泻','恶心'].includes(s))){
+    lv='中危'; cls='risk-mid';
+    advice='建议门诊就诊；先记录症状变化（起病时间 / 诱因 / 伴随症状）。';
+  } else {
+    lv='低危'; cls='risk-low';
+    advice='可先居家观察与生活方式调整；若持续超过 1 周或加重，及时就诊。';
+  }
+  const systems = [...new Set(sel.map(s => SYS_MAP[s] || '其他'))];
+  box.innerHTML = `
+    <div class="risk-hero ${cls}">
+      <div style="font-size:11px;opacity:.85;">assess_risk 评估结果（演示）</div>
+      <div class="rh-lv">${lv}</div>
+      <div class="rh-advice">${advice}</div>
+    </div>
+    <div class="card">
+      <h4>症状涉及系统</h4>
+      <div>${systems.map(s => `<span class="sys-tag">${s}系统</span>`).join('')}</div>
+    </div>
+    <div class="card">
+      <h4>证据来源（可溯源）</h4>
+      <p>· 《胸痛心血管急症诊疗指南》（节选）<br>· 《高血压基层诊疗共识》要点</p>
+      <p style="margin-top:6px;">⚠️ 本结果仅供参考，不能替代医生诊断</p>
+      <button class="mini-btn" data-go="p2">紧急疑问？进入咨询 →</button>
+    </div>`;
+  toast(`风险评估完成：${lv}`);
+}
+
+/* ---- P4 档案编辑 ---- */
+function pfToggleEdit(on){
+  const card = $('#pfCard');
+  card.classList.toggle('pf-editing', on);
+  $('#pfSave').style.display = on ? 'inline-block' : 'none';
+  $('#pfEdit').textContent = on ? '✅' : '✏️';
+}
+
+/* ---- 全局事件绑定 ---- */
+document.addEventListener('DOMContentLoaded', () => {
+  resetChat(); buildMinis(); buildArrows();   /* 先填充空状态，再克隆迷你页，保证画布缩略图有内容 */
+  $$('.sm-item').forEach(i => i.addEventListener('click', () => {
+    i.dataset.page === 'p0' ? openCanvas() : openPage(i.dataset.page);
+  }));
+  $('#btnCanvas').addEventListener('click', openCanvas);
+  $('#btnPrev').addEventListener('click', () => step(-1));
+  $('#btnNext').addEventListener('click', () => step(1));
+  function step(d){
+    const cur = ORDER.indexOf($('.artboard.active') ? $('.artboard.active').id : 'p1');
+    const next = ORDER[(cur + d + ORDER.length) % ORDER.length];
+    openPage(next);
+  }
+  $('#btnAnno').addEventListener('click', e => {
+    e.currentTarget.classList.toggle('on');
+    document.body.classList.toggle('show-anno');
+  });
+  $('#btnHot').addEventListener('click', e => {
+    e.currentTarget.classList.toggle('on');
+    document.body.classList.toggle('show-hot');
+  });
+  /* 标注 pin 点击 */
+  document.addEventListener('click', e => {
+    const pin = e.target.closest('.pin');
+    if(pin){
+      $$('.pin').forEach(p => p.classList.remove('sel')); pin.classList.add('sel');
+      $('#apTitle').textContent = pin.dataset.title;
+      $('#apBody').textContent = pin.dataset.text;
+      $('#anno-pop').classList.add('show');
+      return;
+    }
+    if(e.target.closest('#apClose')){ $('#anno-pop').classList.remove('show'); return; }
+    const go = e.target.closest('[data-go]');
+    if(go){ openPage(go.dataset.go); return; }
+    const gc = e.target.closest('[data-go-chat]');
+    if(gc){ openPage('p2'); sendTextAs(gc.dataset.goChat); return; }
+    const sc = e.target.closest('[data-sc]');
+    if(sc){ sc.dataset.sc === 'r' ? resetChat() : playScenario(sc.dataset.sc); return; }
+    if(e.target.closest('#chatSend')){ send(); return; }
+    if(e.target.closest('#riskGo')){ p3Eval(); return; }
+    if(e.target.closest('#symDemo')){
+      $$('#symGrid .sym').forEach(n => n.classList.toggle('sel', ['胸闷','出冷汗'].includes(n.textContent)));
+      return;
+    }
+    if(e.target.closest('.sym')){ e.target.closest('.sym').classList.toggle('sel'); return; }
+    if(e.target.closest('#pfEdit')){ pfToggleEdit(!$('#pfCard').classList.contains('pf-editing')); return; }
+    if(e.target.closest('#pfSave')){
+      $$('#pfCard .pf-input').forEach((inp,i) => {
+        $$('#pfCard .pf-val')[i].textContent = inp.value || $$('#pfCard .pf-val')[i].textContent;
+      });
+      pfToggleEdit(false); toast('已保存（本地 JSON · 演示）'); return;
+    }
+    if(e.target.closest('.acc-btn')){
+      const bd = e.target.closest('.card').querySelector('.acc-bd');
+      const open = bd.style.display !== 'none';
+      bd.style.display = open ? 'none' : 'block';
+      e.target.textContent = open ? '展开摘要' : '收起';
+      return;
+    }
+  });
+  $('#chatInput').addEventListener('keydown', e => { if(e.key === 'Enter') send(); });
+  function sendTextAs(text){ $('#chatInput').value = text; send(); }
+  /* 支持 URL hash 直达页面：#p2 */
+  const h = location.hash.replace('#','');
+  h === 'p0' || !h ? openCanvas() : openPage(h);
+});
+</script>
+</body>
+</html>
